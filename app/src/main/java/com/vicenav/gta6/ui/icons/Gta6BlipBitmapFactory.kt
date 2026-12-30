@@ -42,8 +42,8 @@ object Gta6BlipBitmapFactory {
         Gta6BlipType.TRANSIT_CAB -> R.drawable.gta6_blip_transit_cab
         Gta6BlipType.HOSPITAL -> R.drawable.gta6_blip_hospital
         Gta6BlipType.MOD_SHOP -> R.drawable.gta6_blip_mod_shop
-        Gta6BlipType.GAS_STATION -> R.drawable.gta6_blip_gas_station
-        Gta6BlipType.SINOPEC_STATION -> R.drawable.gta6_blip_sinopec_station
+        Gta6BlipType.GAS_STATION,
+        Gta6BlipType.SINOPEC_STATION -> R.drawable.gta6_blip_gas_station
         Gta6BlipType.BARBERSHOP -> R.drawable.gta6_blip_barbershop
         Gta6BlipType.CLOTHING_RETAIL -> R.drawable.gta6_blip_clothing_retail
         Gta6BlipType.FOOD_DINER -> R.drawable.gta6_blip_food_diner

@@ -57,6 +57,8 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
     )
     val uiState: StateFlow<Gta6MapUiState> = _uiState.asStateFlow()
 
+    private var lastGpsMovingBearingTimeMs = 0L
+
     private val locationTracker = LocationHeadingTracker(
         context = application,
         onLocationUpdate = { latLng, speedKmh, gpsBearing ->
@@ -64,8 +66,18 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
         },
         onCompassUpdate = { azimuth ->
             val current = _uiState.value
-            val isWalking = current.activeRoute?.travelMode == TravelMode.WALK || current.settings.travelMode == TravelMode.WALK
-            if (!current.isSimulatingDrive && (isWalking || current.speedKmh < 10)) {
+            if (current.isSimulatingDrive) return@LocationHeadingTracker
+
+            val isDedicatedDrivingNav = current.hudMode == HudMode.DRIVE_HUD &&
+                current.activeRoute != null &&
+                current.activeRoute.travelMode != TravelMode.WALK
+            val hasFreshGpsDriveHeading = isDedicatedDrivingNav &&
+                current.speedKmh >= 10 &&
+                (System.currentTimeMillis() - lastGpsMovingBearingTimeMs) < 3500L
+
+            // In non-navigation mode (browse/pause/preview/on-foot), ALWAYS rotate chevron live with device compass!
+            // In driving navigation mode, yield to GPS course while actively moving >= 10 km/h, and use compass when stopped/walking.
+            if (!hasFreshGpsDriveHeading) {
                 _uiState.update { it.copy(userBearing = azimuth) }
             }
         }
@@ -181,10 +193,22 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun onAppForeground() {
+        locationTracker.startCompass()
+        if (_uiState.value.locationPermissionGranted) {
+            locationTracker.startLocationUpdates()
+        }
+    }
+
+    fun onAppBackground() {
+        locationTracker.stopCompass()
+    }
+
     fun onLocationPermissionResult(granted: Boolean) {
         _uiState.update { it.copy(locationPermissionGranted = granted) }
         if (granted) {
             locationTracker.startLocationUpdates()
+            locationTracker.startCompass()
         } else {
             showBanner("未開啟 GPS 定位權限，暫時以預設座標運作")
         }
@@ -195,8 +219,13 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
         if (prev.isSimulatingDrive) return
 
         val firstFix = !prev.hasGpsLock
-        val useGpsCourse = gpsBearing != null && speedKmh >= 10 &&
-            prev.activeRoute?.travelMode != TravelMode.WALK
+        val isDedicatedDrivingNav = prev.hudMode == HudMode.DRIVE_HUD &&
+            prev.activeRoute != null &&
+            prev.activeRoute.travelMode != TravelMode.WALK
+        val useGpsCourse = isDedicatedDrivingNav && gpsBearing != null && speedKmh >= 10
+        if (useGpsCourse) {
+            lastGpsMovingBearingTimeMs = System.currentTimeMillis()
+        }
 
         _uiState.update { state ->
             state.copy(

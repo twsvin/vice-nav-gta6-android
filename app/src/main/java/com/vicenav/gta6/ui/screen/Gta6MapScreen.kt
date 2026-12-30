@@ -56,8 +56,11 @@ import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,7 +138,27 @@ fun Gta6MapScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+
+    // Lifecycle-aware compass sensor management: register in foreground, unregister in background (zero battery drain / leak)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.onAppForeground()
+                Lifecycle.Event.ON_PAUSE -> viewModel.onAppBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            viewModel.onAppForeground()
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onAppBackground()
+        }
+    }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -345,12 +368,10 @@ fun Gta6MapScreen(
                 }
 
                 val targetBear = latestTargetBearing
-                var diff = targetBear - displayBearing
-                if (diff > 180f) diff -= 360f
-                if (diff < -180f) diff += 360f
+                val diff = (((targetBear - displayBearing) % 360f + 540f) % 360f) - 180f
                 if (kotlin.math.abs(diff) > 0.05f) {
-                    val alphaBear = (1f - exp(-7.5f * dt.toFloat())).coerceIn(0.03f, 1f)
-                    displayBearing = (displayBearing + diff * alphaBear + 360f) % 360f
+                    val alphaBear = (1f - exp(-12.0f * dt.toFloat())).coerceIn(0.05f, 1f)
+                    displayBearing = ((displayBearing + diff * alphaBear) % 360f + 360f) % 360f
                 }
 
                 // Move camera ONLY when user is NOT touching/cooling down AND camera state actually changed!
@@ -1038,7 +1059,40 @@ fun Gta6MapScreen(
                 verticalArrangement = Arrangement.spacedBy(7.dp),
                 horizontalAlignment = Alignment.End
             ) {
-                // Quick Layers Switcher Button
+                // 1st (Top): Live Rotating Compass HUD Widget (60fps smooth!)
+                val compassActive = state.compassFollowMap || (isDedicatedNavMode && settings.headingUpNavigation)
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (compassActive) Gta6Colors.VicePink.copy(alpha = 0.24f) else Gta6Colors.HudBgGlass)
+                        .border(
+                            1.dp,
+                            if (compassActive) Gta6Colors.VicePink else Gta6Colors.HudBorder,
+                            RoundedCornerShape(11.dp)
+                        )
+                        .clickable {
+                            if (isDedicatedNavMode) {
+                                viewModel.toggleHeadingUpNavigation()
+                            } else {
+                                isCameraFollowingUser = true
+                                viewModel.toggleCompassFollowMap()
+                            }
+                        }
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Gta6CompassNeedleGlyph(
+                        bearingDegrees = displayBearing,
+                        size = 20.dp
+                    )
+                    Text(
+                        text = cardinalFromBearing(displayBearing).substringBefore(" "),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                        color = if (compassActive) Gta6Colors.VicePinkBright else Gta6Colors.TextPrimary
+                    )
+                }
+
+                // 2nd: Quick Layers Switcher Button (Vice Pink primary icon tint!)
                 Box(
                     modifier = Modifier
                         .size(42.dp)
@@ -1053,7 +1107,7 @@ fun Gta6MapScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Gta6LayersGlyph(
-                        tint = if (state.showLayersPanel) Color(0xFF0A0C10) else Gta6Colors.TextPrimary,
+                        tint = if (state.showLayersPanel) Color(0xFF0A0C10) else MaterialTheme.colorScheme.primary,
                         size = 18.dp
                     )
                 }
@@ -1120,39 +1174,6 @@ fun Gta6MapScreen(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Black,
                         color = Gta6Colors.PursuitRed
-                    )
-                }
-
-                // Live Rotating Compass HUD Widget (60fps smooth!)
-                val compassActive = state.compassFollowMap || (isDedicatedNavMode && settings.headingUpNavigation)
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(if (compassActive) Gta6Colors.VicePink.copy(alpha = 0.24f) else Gta6Colors.HudBgGlass)
-                        .border(
-                            1.dp,
-                            if (compassActive) Gta6Colors.VicePink else Gta6Colors.HudBorder,
-                            RoundedCornerShape(11.dp)
-                        )
-                        .clickable {
-                            if (isDedicatedNavMode) {
-                                viewModel.toggleHeadingUpNavigation()
-                            } else {
-                                isCameraFollowingUser = true
-                                viewModel.toggleCompassFollowMap()
-                            }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Gta6CompassNeedleGlyph(
-                        bearingDegrees = displayBearing,
-                        size = 20.dp
-                    )
-                    Text(
-                        text = cardinalFromBearing(displayBearing).substringBefore(" "),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
-                        color = if (compassActive) Gta6Colors.VicePinkBright else Gta6Colors.TextPrimary
                     )
                 }
 
