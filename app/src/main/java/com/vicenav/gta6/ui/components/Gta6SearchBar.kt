@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vicenav.gta6.data.Gta6Blip
 import com.vicenav.gta6.data.Gta6BlipType
 import com.vicenav.gta6.data.RecentSearchEntry
 import com.vicenav.gta6.data.SearchPrediction
@@ -72,12 +73,14 @@ fun Gta6SearchHeader(
     hasGpsLock: Boolean,
     isIndexOpen: Boolean,
     searchQuery: String,
+    savedMatches: List<Gta6Blip> = emptyList(),
     predictions: List<SearchPrediction>,
     recentSearches: List<RecentSearchEntry> = emptyList(),
     onToggleIndex: () -> Unit,
     onOpenSettings: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
+    onSelectSavedBlip: (Gta6Blip) -> Unit = {},
     onSelectPrediction: (SearchPrediction) -> Unit,
     onSelectRecentSearch: (RecentSearchEntry) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
@@ -101,9 +104,9 @@ fun Gta6SearchHeader(
         imm?.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
-    val showPredictions = isFocused && searchQuery.isNotBlank() && predictions.isNotEmpty()
+    val showSearchResults = isFocused && searchQuery.isNotBlank() && (savedMatches.isNotEmpty() || predictions.isNotEmpty())
     val showRecentSearches = isFocused && searchQuery.isBlank() && recentSearches.isNotEmpty()
-    val showDropdown = showPredictions || showRecentSearches
+    val showDropdown = showSearchResults || showRecentSearches
     LaunchedEffect(showDropdown) {
         if (!showDropdown) {
             onPredictionsBoundsChanged(null)
@@ -189,11 +192,12 @@ fun Gta6SearchHeader(
                         keyboardActions = KeyboardActions(
                             onSearch = {
                                 dismissKeyboard()
-                                val top = predictions.firstOrNull()
-                                if (top != null) {
-                                    onSelectPrediction(top)
-                                } else if (searchQuery.isNotBlank()) {
-                                    onSubmitSearch(searchQuery)
+                                val topSaved = savedMatches.firstOrNull()
+                                val topPred = predictions.firstOrNull()
+                                when {
+                                    topSaved != null -> onSelectSavedBlip(topSaved)
+                                    topPred != null -> onSelectPrediction(topPred)
+                                    searchQuery.isNotBlank() -> onSubmitSearch(searchQuery)
                                 }
                             },
                             onDone = { dismissKeyboard() }
@@ -281,8 +285,8 @@ fun Gta6SearchHeader(
             )
         }
 
-        // Row 3: Live Google Places Autocomplete Dropdown OR Recent Searches History
-        if (showPredictions) {
+        // Row 3: Saved Places (top priority) + Google Places Autocomplete OR Recent Searches History
+        if (showSearchResults) {
             Spacer(Modifier.height(6.dp))
             Column(
                 modifier = Modifier
@@ -293,41 +297,142 @@ fun Gta6SearchHeader(
                     .clip(RoundedCornerShape(12.dp))
                     .background(Gta6Colors.HudBgDeep)
                     .border(1.dp, Gta6Colors.VicePink.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState())
             ) {
-                predictions.take(5).forEachIndexed { idx, pred ->
-                    if (idx > 0) HorizontalDivider(color = Gta6Colors.HudDivider)
+                // Section 1: Local Saved Places (always shown on top when matched!)
+                if (savedMatches.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                dismissKeyboard()
-                                onSelectPrediction(pred)
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .background(Gta6Colors.VicePink.copy(alpha = 0.14f))
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Gta6BlipGlyphIcon(
-                            type = Gta6BlipType.CUSTOM_WAYPOINT,
-                            tint = Gta6Colors.VicePink,
-                            size = 16.dp
+                        Text(
+                            text = "★ 我的收藏",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                            color = Gta6Colors.VicePinkBright
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = pred.primaryText,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Gta6Colors.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        Text(
+                            text = "${savedMatches.size} 項",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Gta6Colors.TextSecondary
+                        )
+                    }
+                    HorizontalDivider(color = Gta6Colors.HudDivider)
+
+                    savedMatches.forEachIndexed { idx, blip ->
+                        if (idx > 0) HorizontalDivider(color = Gta6Colors.HudDivider)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    dismissKeyboard()
+                                    onSelectSavedBlip(blip)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Gta6BlipGlyphIcon(
+                                type = blip.type,
+                                tint = Gta6Colors.VicePink,
+                                size = 24.dp
                             )
-                            if (pred.secondaryText.isNotBlank()) {
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = blip.title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Black),
+                                        color = Gta6Colors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Text(
+                                        text = "★ 收藏",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Gta6Colors.SpecialGold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(Gta6Colors.SpecialGold.copy(alpha = 0.16f))
+                                            .border(0.6.dp, Gta6Colors.SpecialGold.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                                if (blip.subtitle.isNotBlank()) {
+                                    Text(
+                                        text = blip.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Gta6Colors.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Section 2: Google Places Autocomplete Predictions (below saved matches; identical styling!)
+                if (predictions.isNotEmpty()) {
+                    if (savedMatches.isNotEmpty()) {
+                        HorizontalDivider(color = Gta6Colors.HudDivider)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Gta6Colors.HudBgElevated.copy(alpha = 0.7f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "GOOGLE PLACES 建議",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Gta6Colors.TextSecondary
+                            )
+                        }
+                        HorizontalDivider(color = Gta6Colors.HudDivider)
+                    }
+                    predictions.take(5).forEachIndexed { idx, pred ->
+                        if (idx > 0) HorizontalDivider(color = Gta6Colors.HudDivider)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    dismissKeyboard()
+                                    onSelectPrediction(pred)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Gta6BlipGlyphIcon(
+                                type = Gta6BlipType.CUSTOM_WAYPOINT,
+                                tint = Gta6Colors.VicePink,
+                                size = 16.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = pred.secondaryText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Gta6Colors.TextSecondary,
+                                    text = pred.primaryText,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Gta6Colors.TextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (pred.secondaryText.isNotBlank()) {
+                                    Text(
+                                        text = pred.secondaryText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Gta6Colors.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

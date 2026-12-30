@@ -347,6 +347,7 @@ data class Gta6MapUiState(
     val remainingDurationSeconds: Int = 0,
     val traversedPolylineIndex: Int = 0,
     val searchQuery: String = "",
+    val savedSearchMatches: List<Gta6Blip> = emptyList(),
     val searchPredictions: List<SearchPrediction> = emptyList(),
     val recentSearches: List<RecentSearchEntry> = emptyList(),
     val isSearching: Boolean = false,

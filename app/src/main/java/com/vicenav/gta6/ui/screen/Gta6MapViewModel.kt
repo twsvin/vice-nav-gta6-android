@@ -24,6 +24,7 @@ import com.vicenav.gta6.data.RecentSearchRepository
 import com.vicenav.gta6.data.RoadHazard
 import com.vicenav.gta6.data.RoadHazardsRepository
 import com.vicenav.gta6.data.RoadIntelligenceClient
+import com.vicenav.gta6.data.SavedPlaceSearchMatcher
 import com.vicenav.gta6.data.SavedPlacesRepository
 import com.vicenav.gta6.data.SearchPrediction
 import com.vicenav.gta6.data.SettingsRepository
@@ -365,7 +366,8 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onSearchQueryChanged(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
+        val localSaved = SavedPlaceSearchMatcher.matchSavedPlaces(query, _uiState.value.blips)
+        _uiState.update { it.copy(searchQuery = query, savedSearchMatches = localSaved) }
         searchJob?.cancel()
         if (query.trim().length < 2) {
             _uiState.update { it.copy(searchPredictions = emptyList(), isSearching = false) }
@@ -376,18 +378,68 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(isSearching = true) }
             apiClient.searchAutocomplete(query, _uiState.value.userLocation)
                 .onSuccess { preds ->
-                    _uiState.update { it.copy(searchPredictions = preds, isSearching = false) }
+                    val currentBlips = _uiState.value.blips
+                    val freshLocal = SavedPlaceSearchMatcher.matchSavedPlaces(query, currentBlips)
+                    val (mergedSaved, dedupedPreds) = SavedPlaceSearchMatcher.mergeAndDeduplicate(
+                        localSavedMatches = freshLocal,
+                        predictions = preds,
+                        allBlips = currentBlips
+                    )
+                    _uiState.update {
+                        it.copy(
+                            savedSearchMatches = mergedSaved,
+                            searchPredictions = dedupedPreds,
+                            isSearching = false
+                        )
+                    }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(isSearching = false, searchPredictions = emptyList()) }
-                    showBanner(err.message ?: "Places 搜尋失敗")
+                    val freshLocal = SavedPlaceSearchMatcher.matchSavedPlaces(query, _uiState.value.blips)
+                    _uiState.update {
+                        it.copy(
+                            savedSearchMatches = freshLocal,
+                            isSearching = false,
+                            searchPredictions = emptyList()
+                        )
+                    }
+                    if (freshLocal.isEmpty()) {
+                        showBanner(err.message ?: "Places 搜尋失敗")
+                    }
                 }
         }
     }
 
     fun clearSearch() {
         searchJob?.cancel()
-        _uiState.update { it.copy(searchQuery = "", searchPredictions = emptyList(), isSearching = false) }
+        _uiState.update {
+            it.copy(
+                searchQuery = "",
+                savedSearchMatches = emptyList(),
+                searchPredictions = emptyList(),
+                isSearching = false
+            )
+        }
+    }
+
+    fun onSelectSavedSearchResult(blip: Gta6Blip) {
+        clearSearch()
+        detailJob?.cancel()
+        val suggested = RoadIntelligenceClient.detectSuggestedTunnels(_uiState.value.userLocation, blip.position)
+        _uiState.update { state ->
+            state.copy(
+                selectedBlip = blip,
+                selectedPlaceDetail = PlaceDetailInfo(
+                    placeId = blip.placeId ?: blip.id,
+                    formattedAddress = blip.subtitle.ifBlank {
+                        String.format("%.5f, %.5f", blip.position.latitude, blip.position.longitude)
+                    }
+                ),
+                suggestedTunnels = suggested,
+                selectedByCorridor = emptyMap(),
+                isIndexOpen = false,
+                isLoadingPlaceDetail = false
+            )
+        }
     }
 
     private fun recordRecentSearch(primaryText: String, secondaryText: String, placeId: String?) {
@@ -409,6 +461,12 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
     fun onSubmitSearchQuery(rawQuery: String) {
         val q = rawQuery.trim()
         if (q.isEmpty()) return
+        val topSaved = _uiState.value.savedSearchMatches.firstOrNull()
+            ?: SavedPlaceSearchMatcher.matchSavedPlaces(q, _uiState.value.blips).firstOrNull()
+        if (topSaved != null) {
+            onSelectSavedSearchResult(topSaved)
+            return
+        }
         val existingTop = _uiState.value.searchPredictions.firstOrNull()
         if (existingTop != null) {
             onSelectPrediction(existingTop)
