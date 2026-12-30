@@ -70,6 +70,7 @@ class GoogleMapsApiClient(private val apiKey: String) {
                     })
                 })
                 if (viaTunnel != null && mode != TravelMode.WALK) {
+                    val tunnelHeading = viaTunnel.directionalHeading(origin, destination)
                     put("intermediates", JSONArray().apply {
                         put(JSONObject().apply {
                             put("via", true)
@@ -78,6 +79,7 @@ class GoogleMapsApiClient(private val apiKey: String) {
                                     put("latitude", viaTunnel.viaPoint.latitude)
                                     put("longitude", viaTunnel.viaPoint.longitude)
                                 })
+                                put("heading", tunnelHeading)
                             })
                         })
                     })

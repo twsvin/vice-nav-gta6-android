@@ -150,19 +150,29 @@ enum class HkTunnelOption(
     val shortName: String,
     val fullName: String,
     val corridor: TunnelCorridor,
-    val viaPoint: LatLng
+    val viaPoint: LatLng,
+    val axisHeadingDeg: Int
 ) {
-    CROSS_HARBOUR("紅隧", "紅磡海底隧道", TunnelCorridor.HARBOUR, LatLng(22.2948, 114.1818)),
-    WESTERN_HARBOUR("西隧", "西區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.2962, 114.1502)),
-    EASTERN_HARBOUR("東隧", "東區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.2966, 114.2228)),
-    LION_ROCK("獅隧", "獅子山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.3563, 114.1757)),
-    TATES_CAIRN("大老山", "大老山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.3627, 114.2122)),
-    EAGLES_NEST("尖山/青沙", "尖山隧道 (青沙公路)", TunnelCorridor.KOWLOON_NT, LatLng(22.3561, 114.1558)),
-    SHING_MUN("城門", "城門隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.3755, 114.1518)),
-    TKO_TUNNEL("將軍澳", "將軍澳隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.3170, 114.2484)),
-    TKO_LAM_TIN("將藍", "將軍澳－藍田隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.3016, 114.2469)),
-    ABERDEEN("香港仔", "香港仔隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.2572, 114.1795)),
-    TAI_LAM("大欖", "大欖隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.4048, 114.0604))
+    CROSS_HARBOUR("紅隧", "紅磡海底隧道", TunnelCorridor.HARBOUR, LatLng(22.2948, 114.1818), 175),
+    WESTERN_HARBOUR("西隧", "西區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.2962, 114.1502), 195),
+    EASTERN_HARBOUR("東隧", "東區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.2966, 114.2228), 190),
+    LION_ROCK("獅隧", "獅子山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.3563, 114.1757), 195),
+    TATES_CAIRN("大老山", "大老山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.3627, 114.2122), 170),
+    EAGLES_NEST("尖山/青沙", "尖山隧道 (青沙公路)", TunnelCorridor.KOWLOON_NT, LatLng(22.3561, 114.1558), 200),
+    SHING_MUN("城門", "城門隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.3755, 114.1518), 90),
+    TKO_TUNNEL("將軍澳", "將軍澳隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.3170, 114.2484), 105),
+    TKO_LAM_TIN("將藍", "將軍澳－藍田隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.3016, 114.2469), 115),
+    ABERDEEN("香港仔", "香港仔隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.2572, 114.1795), 185),
+    TAI_LAM("大欖", "大欖隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.4048, 114.0604), 190);
+
+    fun directionalHeading(origin: LatLng, destination: LatLng): Int {
+        val travel = GoogleMapsApiClient.bearingDegrees(origin, destination).toDouble()
+        val a = axisHeadingDeg.toDouble()
+        val b = ((axisHeadingDeg + 180) % 360).toDouble()
+        val diffA = kotlin.math.abs(((travel - a + 540.0) % 360.0) - 180.0)
+        val diffB = kotlin.math.abs(((travel - b + 540.0) % 360.0) - 180.0)
+        return if (diffA <= diffB) axisHeadingDeg else (axisHeadingDeg + 180) % 360
+    }
 }
 
 data class TrafficSignalPoint(
