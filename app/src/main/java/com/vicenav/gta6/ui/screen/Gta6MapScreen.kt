@@ -1,7 +1,10 @@
 package com.vicenav.gta6.ui.screen
 
 import android.app.Activity
+import android.content.Context
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -20,10 +23,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,12 +50,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -119,7 +130,51 @@ fun Gta6MapScreen(
     val state by viewModel.uiState.collectAsState()
     val settings = state.settings
     val context = LocalContext.current
+    val view = LocalView.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    var isSearchFocused by remember { mutableStateOf(false) }
+    var searchInputBounds by remember { mutableStateOf<Rect?>(null) }
+    var predictionsBounds by remember { mutableStateOf<Rect?>(null) }
+
+    val hideSearchInput: () -> Unit = {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
+    // Back button exits search input immediately
+    BackHandler(enabled = isSearchFocused) {
+        hideSearchInput()
+    }
+
+    // If user closes keyboard via Android system back/chevron, clear search focus so cursor doesn't stay active
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+    var wasImeVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(isImeVisible) {
+        if (wasImeVisible && !isImeVisible && isSearchFocused) {
+            focusManager.clearFocus(force = true)
+        }
+        wasImeVisible = isImeVisible
+    }
+
+    // Auto-clear search focus & hide keyboard whenever user opens another screen/panel or selects a place
+    LaunchedEffect(
+        state.selectedBlip?.id,
+        state.isIndexOpen,
+        state.showSettingsModal,
+        state.showLayersPanel,
+        state.hudMode,
+        state.activeRoute?.destinationName,
+        state.streetViewTarget,
+        state.activeCctvCamera?.key
+    ) {
+        hideSearchInput()
+    }
 
     val shouldKeepScreenOn = settings.keepScreenOn && (state.hudMode == HudMode.DRIVE_HUD || state.activeRoute != null)
     DisposableEffect(shouldKeepScreenOn) {
@@ -515,7 +570,28 @@ fun Gta6MapScreen(
     val isRedBlueStrobeAlert = settings.pursuitFxEnabled ||
         (state.activeProximityHazard != null && state.activeProximityHazard?.type != HazardType.TRAFFIC_JAM)
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (isSearchFocused) {
+                            val downChange = event.changes.firstOrNull { it.changedToDownIgnoreConsumed() }
+                            if (downChange != null) {
+                                val pos = downChange.position
+                                val inSearchBar = searchInputBounds?.contains(pos) == true
+                                val inPredictions = predictionsBounds?.contains(pos) == true
+                                if (!inSearchBar && !inPredictions) {
+                                    hideSearchInput()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
         // 1. Live Google Map Base Layer (with 0ms PointerEventPass.Initial touch detector so follow NEVER steals gestures!)
         Box(
             modifier = Modifier
@@ -526,6 +602,9 @@ fun Gta6MapScreen(
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val anyPressed = event.changes.any { it.pressed }
                             if (anyPressed) {
+                                if (!isFingerTouchingMap) {
+                                    hideSearchInput()
+                                }
                                 isFingerTouchingMap = true
                                 touchCooldownUntilMs = System.currentTimeMillis() + 700L
                             } else if (isFingerTouchingMap) {
@@ -542,16 +621,19 @@ fun Gta6MapScreen(
             properties = mapProperties,
             uiSettings = mapUiSettings,
             onPOIClick = { poi ->
+                hideSearchInput()
                 if (!isDedicatedNavMode) {
                     viewModel.onMapPoiClick(poi.placeId, poi.name, poi.latLng)
                 }
             },
             onMapLongClick = { latLng ->
+                hideSearchInput()
                 if (!isDedicatedNavMode) {
                     viewModel.onMapLongPress(latLng)
                 }
             },
             onMapClick = {
+                hideSearchInput()
                 if (state.selectedBlip != null) viewModel.selectBlip(null)
                 if (state.isIndexOpen) viewModel.closeIndexRail()
                 if (state.showLayersPanel) viewModel.closeLayersPanel()
@@ -817,7 +899,10 @@ fun Gta6MapScreen(
                             onSearchQueryChange = { viewModel.onSearchQueryChanged(it) },
                             onClearSearch = { viewModel.clearSearch() },
                             onSelectPrediction = { viewModel.onSelectPrediction(it) },
-                            hasUpdateAvailable = state.availableUpdate != null
+                            hasUpdateAvailable = state.availableUpdate != null,
+                            onSearchFocusChanged = { isSearchFocused = it },
+                            onSearchInputBoundsChanged = { searchInputBounds = it },
+                            onPredictionsBoundsChanged = { predictionsBounds = it }
                         )
                         val haz = state.activeProximityHazard
                         val hazDist = state.proximityHazardDistanceMeters

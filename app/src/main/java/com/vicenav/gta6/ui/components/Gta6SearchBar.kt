@@ -1,11 +1,24 @@
 package com.vicenav.gta6.ui.components
 
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.vicenav.gta6.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +33,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,7 +44,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vicenav.gta6.data.Gta6BlipType
@@ -57,8 +75,31 @@ fun Gta6SearchHeader(
     onClearSearch: () -> Unit,
     onSelectPrediction: (SearchPrediction) -> Unit,
     hasUpdateAvailable: Boolean = false,
+    onSearchFocusChanged: (Boolean) -> Unit = {},
+    onSearchInputBoundsChanged: (Rect) -> Unit = {},
+    onPredictionsBoundsChanged: (Rect?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var isFocused by remember { mutableStateOf(false) }
+
+    val dismissKeyboard: () -> Unit = {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
+    val showPredictions = predictions.isNotEmpty() && isFocused
+    LaunchedEffect(showPredictions) {
+        if (!showPredictions) {
+            onPredictionsBoundsChanged(null)
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -81,7 +122,10 @@ fun Gta6SearchHeader(
                         if (isIndexOpen) Gta6Colors.VicePinkBright else Gta6Colors.HudBorder,
                         RoundedCornerShape(11.dp)
                     )
-                    .clickable { onToggleIndex() },
+                    .clickable {
+                        dismissKeyboard()
+                        onToggleIndex()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Gta6IndexListGlyph(
@@ -95,11 +139,14 @@ fun Gta6SearchHeader(
                 modifier = Modifier
                     .weight(1f)
                     .height(44.dp)
+                    .onGloballyPositioned { coords ->
+                        onSearchInputBoundsChanged(coords.boundsInRoot())
+                    }
                     .clip(RoundedCornerShape(11.dp))
                     .background(Gta6Colors.HudBgGlass)
                     .border(
                         1.dp,
-                        if (searchQuery.isNotEmpty()) Gta6Colors.VicePink else Gta6Colors.HudBorder,
+                        if (isFocused || searchQuery.isNotEmpty()) Gta6Colors.VicePink else Gta6Colors.HudBorder,
                         RoundedCornerShape(11.dp)
                     )
                     .padding(horizontal = 12.dp),
@@ -128,7 +175,20 @@ fun Gta6SearchHeader(
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = Gta6Colors.TextPrimary),
                         cursorBrush = SolidColor(Gta6Colors.VicePink),
-                        modifier = Modifier.fillMaxWidth()
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                dismissKeyboard()
+                                predictions.firstOrNull()?.let(onSelectPrediction)
+                            },
+                            onDone = { dismissKeyboard() }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focusState ->
+                                isFocused = focusState.isFocused
+                                onSearchFocusChanged(focusState.isFocused)
+                            }
                     )
                 }
                 if (searchQuery.isNotEmpty()) {
@@ -137,7 +197,10 @@ fun Gta6SearchHeader(
                             .size(24.dp)
                             .clip(CircleShape)
                             .background(Gta6Colors.HudBgElevated)
-                            .clickable { onClearSearch() },
+                            .clickable {
+                                dismissKeyboard()
+                                onClearSearch()
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Gta6CloseGlyph(tint = Gta6Colors.TextPrimary, size = 11.dp)
@@ -156,7 +219,10 @@ fun Gta6SearchHeader(
                         if (hasUpdateAvailable) Gta6Colors.VicePink else Gta6Colors.HudBorder,
                         RoundedCornerShape(11.dp)
                     )
-                    .clickable { onOpenSettings() },
+                    .clickable {
+                        dismissKeyboard()
+                        onOpenSettings()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Gta6SettingsGearGlyph(tint = Gta6Colors.TextPrimary, size = 19.dp)
@@ -200,12 +266,15 @@ fun Gta6SearchHeader(
             )
         }
 
-        // Row 3: Live Google Places Autocomplete Dropdown
-        if (predictions.isNotEmpty()) {
+        // Row 3: Live Google Places Autocomplete Dropdown (only while search bar is actively focused)
+        if (showPredictions) {
             Spacer(Modifier.height(6.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        onPredictionsBoundsChanged(coords.boundsInRoot())
+                    }
                     .clip(RoundedCornerShape(12.dp))
                     .background(Gta6Colors.HudBgDeep)
                     .border(1.dp, Gta6Colors.VicePink.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
@@ -215,7 +284,10 @@ fun Gta6SearchHeader(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelectPrediction(pred) }
+                            .clickable {
+                                dismissKeyboard()
+                                onSelectPrediction(pred)
+                            }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
