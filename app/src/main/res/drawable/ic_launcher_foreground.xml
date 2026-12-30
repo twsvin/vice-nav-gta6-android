@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- GTA 6 White Player Navigation Chevron with crisp black stroke -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#090B0F"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round"
+        android:pathData="M54,28 L72,72 L54,62 L36,72 Z" />
+    <!-- Orange discovery diamond accent -->
+    <path
+        android:fillColor="#FF7A1A"
+        android:pathData="M74,30 L80,36 L74,42 L68,36 Z" />
+</vector>

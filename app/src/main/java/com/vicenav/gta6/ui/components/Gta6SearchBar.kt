@@ -1,0 +1,236 @@
+package com.vicenav.gta6.ui.components
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.vicenav.gta6.R
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.vicenav.gta6.data.Gta6BlipType
+import com.vicenav.gta6.data.SearchPrediction
+import com.vicenav.gta6.ui.icons.Gta6BlipGlyphIcon
+import com.vicenav.gta6.ui.icons.Gta6CloseGlyph
+import com.vicenav.gta6.ui.icons.Gta6IndexListGlyph
+import com.vicenav.gta6.ui.icons.Gta6SearchGlyph
+import com.vicenav.gta6.ui.icons.Gta6SettingsGearGlyph
+import com.vicenav.gta6.ui.theme.Gta6Colors
+
+/**
+ * Top GTA 6 Tactical District Header + Frosted Glass iFruit / Google Places Search Bar
+ */
+@Composable
+fun Gta6SearchHeader(
+    districtName: String,
+    hasGpsLock: Boolean,
+    isIndexOpen: Boolean,
+    searchQuery: String,
+    predictions: List<SearchPrediction>,
+    onToggleIndex: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    onSelectPrediction: (SearchPrediction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        // Row 1: Index Toggle + Search Input + Layers/Settings Toggle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // 9-Tab Index Button
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (isIndexOpen) Gta6Colors.VicePink else Gta6Colors.HudBgGlass)
+                    .border(
+                        1.dp,
+                        if (isIndexOpen) Gta6Colors.VicePinkBright else Gta6Colors.HudBorder,
+                        RoundedCornerShape(11.dp)
+                    )
+                    .clickable { onToggleIndex() },
+                contentAlignment = Alignment.Center
+            ) {
+                Gta6IndexListGlyph(
+                    tint = if (isIndexOpen) Color(0xFF0A0C10) else Gta6Colors.TextPrimary,
+                    size = 18.dp
+                )
+            }
+
+            // Frosted Glass Search Pill
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Gta6Colors.HudBgGlass)
+                    .border(
+                        1.dp,
+                        if (searchQuery.isNotEmpty()) Gta6Colors.VicePink else Gta6Colors.HudBorder,
+                        RoundedCornerShape(11.dp)
+                    )
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.gta6_blip_search),
+                    contentDescription = "Search",
+                    modifier = Modifier.size(20.dp),
+                    contentScale = ContentScale.Fit
+                )
+                Spacer(Modifier.width(9.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = "搜尋地點 / 設為 GPS 目的地...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Gta6Colors.TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = Gta6Colors.TextPrimary),
+                        cursorBrush = SolidColor(Gta6Colors.VicePink),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Gta6Colors.HudBgElevated)
+                            .clickable { onClearSearch() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Gta6CloseGlyph(tint = Gta6Colors.TextPrimary, size = 11.dp)
+                    }
+                }
+            }
+
+            // Settings Button (Gear Icon)
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Gta6Colors.HudBgGlass)
+                    .border(1.dp, Gta6Colors.HudBorder, RoundedCornerShape(11.dp))
+                    .clickable { onOpenSettings() },
+                contentAlignment = Alignment.Center
+            ) {
+                Gta6SettingsGearGlyph(tint = Gta6Colors.TextPrimary, size = 19.dp)
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        // Row 2: Wide-Tracked GTA 6 District Strip (clean, no main-screen version label)
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .background(Gta6Colors.HudBgDeep.copy(alpha = 0.80f))
+                .border(0.8.dp, Gta6Colors.HudBorder.copy(alpha = 0.7f), RoundedCornerShape(7.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(if (hasGpsLock) Gta6Colors.HealthGreen else Gta6Colors.DiscoveryOrange)
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = districtName,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = Gta6Colors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Row 3: Live Google Places Autocomplete Dropdown
+        if (predictions.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Gta6Colors.HudBgDeep)
+                    .border(1.dp, Gta6Colors.VicePink.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+            ) {
+                predictions.take(5).forEachIndexed { idx, pred ->
+                    if (idx > 0) HorizontalDivider(color = Gta6Colors.HudDivider)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectPrediction(pred) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Gta6BlipGlyphIcon(
+                            type = Gta6BlipType.CUSTOM_WAYPOINT,
+                            tint = Gta6Colors.VicePink,
+                            size = 16.dp
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = pred.primaryText,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Gta6Colors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (pred.secondaryText.isNotBlank()) {
+                                Text(
+                                    text = pred.secondaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Gta6Colors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

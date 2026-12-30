@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.GTA6ViceNav" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#00000000</item>
+        <item name="android:navigationBarColor">#00000000</item>
+        <item name="android:windowBackground">#101319</item>
+    </style>
+</resources>
