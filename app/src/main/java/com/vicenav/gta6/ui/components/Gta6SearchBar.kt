@@ -56,6 +56,7 @@ fun Gta6SearchHeader(
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onSelectPrediction: (SearchPrediction) -> Unit,
+    hasUpdateAvailable: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -144,17 +145,31 @@ fun Gta6SearchHeader(
                 }
             }
 
-            // Settings Button (Gear Icon)
+            // Settings Button (Gear Icon + Neon-Pink Dot when GitHub Update Available!)
             Box(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(11.dp))
                     .background(Gta6Colors.HudBgGlass)
-                    .border(1.dp, Gta6Colors.HudBorder, RoundedCornerShape(11.dp))
+                    .border(
+                        1.dp,
+                        if (hasUpdateAvailable) Gta6Colors.VicePink else Gta6Colors.HudBorder,
+                        RoundedCornerShape(11.dp)
+                    )
                     .clickable { onOpenSettings() },
                 contentAlignment = Alignment.Center
             ) {
                 Gta6SettingsGearGlyph(tint = Gta6Colors.TextPrimary, size = 19.dp)
+                if (hasUpdateAvailable) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(Gta6Colors.VicePink)
+                    )
+                }
             }
         }
 

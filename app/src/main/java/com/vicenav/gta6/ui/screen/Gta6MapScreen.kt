@@ -738,7 +738,8 @@ fun Gta6MapScreen(
                             onOpenSettings = { viewModel.setSettingsModalVisible(true) },
                             onSearchQueryChange = { viewModel.onSearchQueryChanged(it) },
                             onClearSearch = { viewModel.clearSearch() },
-                            onSelectPrediction = { viewModel.onSelectPrediction(it) }
+                            onSelectPrediction = { viewModel.onSelectPrediction(it) },
+                            hasUpdateAvailable = state.availableUpdate != null
                         )
                         val haz = state.activeProximityHazard
                         val hazDist = state.proximityHazardDistanceMeters
@@ -1159,6 +1160,12 @@ fun Gta6MapScreen(
                 settings = settings,
                 hudMode = state.hudMode,
                 apiKeyConfigured = state.apiKeyConfigured,
+                availableUpdate = state.availableUpdate,
+                isCheckingUpdate = state.isCheckingUpdate,
+                updateDownloadProgress = state.updateDownloadProgress,
+                updateStatusText = state.updateStatusText,
+                onCheckForUpdate = { viewModel.checkForAppUpdate(silent = false) },
+                onInstallUpdate = { viewModel.downloadAndInstallUpdate() },
                 onUpdateSettings = { viewModel.updateSettings(it) },
                 onSelectHudMode = { viewModel.setHudMode(it) },
                 onTestVoice = { viewModel.testVoiceGuidance() },

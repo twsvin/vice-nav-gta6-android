@@ -326,5 +326,9 @@ data class Gta6MapUiState(
     val isSimulatingDrive: Boolean = false,
     val showSettingsModal: Boolean = false,
     val statusBannerMessage: String? = null,
-    val apiKeyConfigured: Boolean = true
+    val apiKeyConfigured: Boolean = true,
+    val availableUpdate: AppUpdateInfo? = null,
+    val isCheckingUpdate: Boolean = false,
+    val updateDownloadProgress: Int? = null,
+    val updateStatusText: String? = null
 )

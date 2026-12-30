@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.android.gms.maps.model.LatLng
 import com.vicenav.gta6.BuildConfig
+import com.vicenav.gta6.data.AppUpdater
 import com.vicenav.gta6.data.GoogleMapsApiClient
 import com.vicenav.gta6.data.Gta6Blip
 import com.vicenav.gta6.data.Gta6BlipType
@@ -91,6 +92,93 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
         }
         seedStarterTacticalMarkers(_uiState.value.userLocation)
         loadNearbyHkCameras(_uiState.value.userLocation, null)
+        checkForAppUpdate(silent = true)
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (_uiState.value.isCheckingUpdate || _uiState.value.updateDownloadProgress != null) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCheckingUpdate = true,
+                    updateStatusText = if (silent) it.updateStatusText else "正在連線 GitHub 檢查最新版本..."
+                )
+            }
+            val result = AppUpdater.checkLatestRelease(BuildConfig.VERSION_NAME)
+            result.onSuccess { info ->
+                _uiState.update {
+                    it.copy(
+                        isCheckingUpdate = false,
+                        availableUpdate = info,
+                        updateStatusText = if (info != null) {
+                            "發現新版本 v${info.latestVersion}（目前 v${BuildConfig.VERSION_NAME}）"
+                        } else if (!silent) {
+                            "已經係最新版本 v${BuildConfig.VERSION_NAME}"
+                        } else {
+                            null
+                        }
+                    )
+                }
+                if (!silent) {
+                    showBanner(
+                        if (info != null) "發現新版本 v${info.latestVersion}，可即時於設定內更新！"
+                        else "目前已經係最新版本 v${BuildConfig.VERSION_NAME}"
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isCheckingUpdate = false,
+                        updateStatusText = if (silent) it.updateStatusText else "檢查更新失敗：${err.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val info = _uiState.value.availableUpdate ?: return
+        if (_uiState.value.updateDownloadProgress != null) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    updateDownloadProgress = 0,
+                    updateStatusText = "正在下載 v${info.latestVersion} (0%)..."
+                )
+            }
+            val res = AppUpdater.downloadAndInstallApk(
+                context = getApplication(),
+                info = info,
+                onProgress = { pct ->
+                    _uiState.update {
+                        it.copy(
+                            updateDownloadProgress = pct,
+                            updateStatusText = "正在下載 v${info.latestVersion} ($pct%)..."
+                        )
+                    }
+                }
+            )
+            res.onSuccess { launched ->
+                _uiState.update {
+                    it.copy(
+                        updateDownloadProgress = null,
+                        updateStatusText = if (launched) {
+                            "下載完成！請喺系統彈窗撳「更新」安裝 v${info.latestVersion}"
+                        } else {
+                            "請先開啟「允許安裝未知應用程式」，再返嚟撳一次立即更新"
+                        }
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        updateDownloadProgress = null,
+                        updateStatusText = "下載失敗：${err.message}"
+                    )
+                }
+                showBanner("更新下載失敗：${err.message}")
+            }
+        }
     }
 
     fun onLocationPermissionResult(granted: Boolean) {

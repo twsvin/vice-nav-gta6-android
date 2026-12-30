@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vicenav.gta6.BuildConfig
+import com.vicenav.gta6.data.AppUpdateInfo
 import com.vicenav.gta6.data.DistanceUnit
 import com.vicenav.gta6.data.HudMode
 import com.vicenav.gta6.data.MapVisualStyle
@@ -51,6 +52,12 @@ fun Gta6SettingsModal(
     settings: UserSettings,
     hudMode: HudMode,
     apiKeyConfigured: Boolean,
+    availableUpdate: AppUpdateInfo?,
+    isCheckingUpdate: Boolean,
+    updateDownloadProgress: Int?,
+    updateStatusText: String?,
+    onCheckForUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
     onUpdateSettings: (UserSettings) -> Unit,
     onSelectHudMode: (HudMode) -> Unit,
     onTestVoice: () -> Unit,
@@ -118,6 +125,118 @@ fun Gta6SettingsModal(
                     .padding(top = 12.dp, bottom = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // 0. In-App GitHub OTA Software Update Section
+                SettingSectionTitle("00 // 軟件更新 (IN-APP UPDATE)")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Gta6Colors.HudBgElevated.copy(alpha = 0.80f))
+                        .border(
+                            1.dp,
+                            if (availableUpdate != null) Gta6Colors.VicePink else Gta6Colors.HudBorder,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (availableUpdate != null) {
+                                    "有新版本 v${availableUpdate.latestVersion} 可供安裝！"
+                                } else {
+                                    "目前版本：v${BuildConfig.VERSION_NAME}"
+                                },
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                                color = if (availableUpdate != null) Gta6Colors.VicePinkBright else Gta6Colors.TextPrimary
+                            )
+                            Text(
+                                text = updateStatusText ?: "來源：GitHub (twsvin/vice-nav-gta6-android)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Gta6Colors.TextSecondary
+                            )
+                        }
+                    }
+
+                    if (!availableUpdate?.releaseNotes.isNullOrBlank()) {
+                        Text(
+                            text = availableUpdate!!.releaseNotes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Gta6Colors.TextPrimary
+                        )
+                    }
+
+                    if (updateDownloadProgress != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFF1A202C))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth((updateDownloadProgress / 100f).coerceIn(0.03f, 1f))
+                                    .height(7.dp)
+                                    .background(Gta6Colors.VicePink)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(if (availableUpdate != null) 0.85f else 1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF141822))
+                                .border(1.dp, Gta6Colors.HudBorder, RoundedCornerShape(10.dp))
+                                .clickable(enabled = !isCheckingUpdate && updateDownloadProgress == null) {
+                                    onCheckForUpdate()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isCheckingUpdate) "檢查中..." else "檢查更新",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Gta6Colors.TextPrimary
+                            )
+                        }
+
+                        if (availableUpdate != null) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.35f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Gta6Colors.VicePink)
+                                    .clickable(enabled = updateDownloadProgress == null) {
+                                        onInstallUpdate()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (updateDownloadProgress != null) {
+                                        "下載中 $updateDownloadProgress%"
+                                    } else {
+                                        "立即更新 v${availableUpdate.latestVersion}"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Black),
+                                    color = Color(0xFF0A0C10)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // 1. Voice Guidance Section
                 SettingSectionTitle("01 // 語音導航 (VOICE GUIDANCE)")
                 SettingToggleRow(
