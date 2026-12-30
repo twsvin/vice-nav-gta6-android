@@ -27,14 +27,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vicenav.gta6.data.Gta6BlipType
+import com.vicenav.gta6.data.RecentSearchEntry
 import com.vicenav.gta6.data.SearchPrediction
 import com.vicenav.gta6.ui.icons.Gta6BlipGlyphIcon
 import com.vicenav.gta6.ui.icons.Gta6CloseGlyph
@@ -69,11 +73,15 @@ fun Gta6SearchHeader(
     isIndexOpen: Boolean,
     searchQuery: String,
     predictions: List<SearchPrediction>,
+    recentSearches: List<RecentSearchEntry> = emptyList(),
     onToggleIndex: () -> Unit,
     onOpenSettings: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onSelectPrediction: (SearchPrediction) -> Unit,
+    onSelectRecentSearch: (RecentSearchEntry) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {},
+    onSubmitSearch: (String) -> Unit = {},
     hasUpdateAvailable: Boolean = false,
     onSearchFocusChanged: (Boolean) -> Unit = {},
     onSearchInputBoundsChanged: (Rect) -> Unit = {},
@@ -93,9 +101,11 @@ fun Gta6SearchHeader(
         imm?.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
-    val showPredictions = predictions.isNotEmpty() && isFocused
-    LaunchedEffect(showPredictions) {
-        if (!showPredictions) {
+    val showPredictions = isFocused && searchQuery.isNotBlank() && predictions.isNotEmpty()
+    val showRecentSearches = isFocused && searchQuery.isBlank() && recentSearches.isNotEmpty()
+    val showDropdown = showPredictions || showRecentSearches
+    LaunchedEffect(showDropdown) {
+        if (!showDropdown) {
             onPredictionsBoundsChanged(null)
         }
     }
@@ -179,7 +189,12 @@ fun Gta6SearchHeader(
                         keyboardActions = KeyboardActions(
                             onSearch = {
                                 dismissKeyboard()
-                                predictions.firstOrNull()?.let(onSelectPrediction)
+                                val top = predictions.firstOrNull()
+                                if (top != null) {
+                                    onSelectPrediction(top)
+                                } else if (searchQuery.isNotBlank()) {
+                                    onSubmitSearch(searchQuery)
+                                }
                             },
                             onDone = { dismissKeyboard() }
                         ),
@@ -266,7 +281,7 @@ fun Gta6SearchHeader(
             )
         }
 
-        // Row 3: Live Google Places Autocomplete Dropdown (only while search bar is actively focused)
+        // Row 3: Live Google Places Autocomplete Dropdown OR Recent Searches History
         if (showPredictions) {
             Spacer(Modifier.height(6.dp))
             Column(
@@ -316,6 +331,103 @@ fun Gta6SearchHeader(
                             }
                         }
                     }
+                }
+            }
+        } else if (showRecentSearches) {
+            Spacer(Modifier.height(6.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        onPredictionsBoundsChanged(coords.boundsInRoot())
+                    }
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Gta6Colors.HudBgDeep)
+                    .border(1.dp, Gta6Colors.VicePink.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+            ) {
+                // Header strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Gta6Colors.VicePink.copy(alpha = 0.12f))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "RECENT // 最近搜尋",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                        color = Gta6Colors.VicePinkBright
+                    )
+                    Text(
+                        text = "${recentSearches.size} 項",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Gta6Colors.TextSecondary
+                    )
+                }
+                HorizontalDivider(color = Gta6Colors.HudDivider)
+
+                // Scrollable recent entries (max 8)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 288.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    recentSearches.take(8).forEachIndexed { idx, entry ->
+                        if (idx > 0) HorizontalDivider(color = Gta6Colors.HudDivider)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    dismissKeyboard()
+                                    onSelectRecentSearch(entry)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Gta6SearchGlyph(
+                                tint = Gta6Colors.VicePink,
+                                size = 15.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.primaryText,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Gta6Colors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (entry.secondaryText.isNotBlank()) {
+                                    Text(
+                                        text = entry.secondaryText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Gta6Colors.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Clear History action
+                HorizontalDivider(color = Gta6Colors.HudDivider)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Gta6Colors.HudBgElevated.copy(alpha = 0.7f))
+                        .clickable { onClearRecentSearches() }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "清除搜尋記錄",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Gta6Colors.VicePinkBright
+                    )
                 }
             }
         }

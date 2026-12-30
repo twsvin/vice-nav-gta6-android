@@ -24,8 +24,8 @@ android {
         applicationId = "com.vicenav.gta6"
         minSdk = 26
         targetSdk = 34
-        versionCode = 25
-        versionName = "2.5.8"
+        versionCode = 26
+        versionName = "2.6.0"
 
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         buildConfigField("String", "MAPS_API_KEY", "\"${mapsApiKey.replace("\"", "\\\"")}\"")

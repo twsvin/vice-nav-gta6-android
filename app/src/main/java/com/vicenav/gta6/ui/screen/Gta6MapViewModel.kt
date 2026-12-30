@@ -19,6 +19,8 @@ import com.vicenav.gta6.data.HudMode
 import com.vicenav.gta6.data.LocationHeadingTracker
 import com.vicenav.gta6.data.NavigationVoiceEngine
 import com.vicenav.gta6.data.PlaceDetailInfo
+import com.vicenav.gta6.data.RecentSearchEntry
+import com.vicenav.gta6.data.RecentSearchRepository
 import com.vicenav.gta6.data.RoadHazard
 import com.vicenav.gta6.data.RoadHazardsRepository
 import com.vicenav.gta6.data.RoadIntelligenceClient
@@ -46,6 +48,7 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
     private val roadIntel = RoadIntelligenceClient()
     private val settingsRepo = SettingsRepository(application)
     private val savedPlacesRepo = SavedPlacesRepository(application)
+    private val recentSearchRepo = RecentSearchRepository(application)
     private val hazardsRepo = RoadHazardsRepository(application)
     private val voiceEngine = NavigationVoiceEngine(application)
 
@@ -95,10 +98,12 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
     init {
         locationTracker.startCompass()
         val persistedSaved = savedPlacesRepo.loadAll()
+        val persistedRecent = recentSearchRepo.loadAll()
         val persistedHazards = hazardsRepo.loadActive()
         _uiState.update {
             it.copy(
                 blips = if (persistedSaved.isNotEmpty()) persistedSaved else it.blips,
+                recentSearches = persistedRecent,
                 roadHazards = persistedHazards
             )
         }
@@ -384,7 +389,74 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(searchQuery = "", searchPredictions = emptyList(), isSearching = false) }
     }
 
+    private fun recordRecentSearch(primaryText: String, secondaryText: String, placeId: String?) {
+        val updated = recentSearchRepo.addOrPromote(
+            RecentSearchEntry(
+                primaryText = primaryText,
+                secondaryText = secondaryText,
+                placeId = placeId
+            )
+        )
+        _uiState.update { it.copy(recentSearches = updated) }
+    }
+
+    fun clearRecentSearches() {
+        val cleared = recentSearchRepo.clearAll()
+        _uiState.update { it.copy(recentSearches = cleared) }
+    }
+
+    fun onSubmitSearchQuery(rawQuery: String) {
+        val q = rawQuery.trim()
+        if (q.isEmpty()) return
+        val existingTop = _uiState.value.searchPredictions.firstOrNull()
+        if (existingTop != null) {
+            onSelectPrediction(existingTop)
+            return
+        }
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            _uiState.update { it.copy(isSearching = true) }
+            apiClient.searchAutocomplete(q, _uiState.value.userLocation)
+                .onSuccess { preds ->
+                    _uiState.update { it.copy(isSearching = false) }
+                    val first = preds.firstOrNull()
+                    if (first != null) {
+                        onSelectPrediction(first)
+                    } else {
+                        recordRecentSearch(primaryText = q, secondaryText = "", placeId = null)
+                        showBanner("搵唔到「$q」相關地點")
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(isSearching = false) }
+                    showBanner(err.message ?: "Places 搜尋失敗")
+                }
+        }
+    }
+
+    fun onSelectRecentSearch(entry: RecentSearchEntry) {
+        recordRecentSearch(entry.primaryText, entry.secondaryText, entry.placeId)
+        val pid = entry.placeId
+        if (!pid.isNullOrBlank()) {
+            onSelectPrediction(
+                SearchPrediction(
+                    placeId = pid,
+                    primaryText = entry.primaryText,
+                    secondaryText = entry.secondaryText
+                )
+            )
+        } else {
+            _uiState.update { it.copy(searchQuery = entry.primaryText) }
+            onSubmitSearchQuery(entry.primaryText)
+        }
+    }
+
     fun onSelectPrediction(prediction: SearchPrediction) {
+        recordRecentSearch(
+            primaryText = prediction.primaryText,
+            secondaryText = prediction.secondaryText,
+            placeId = prediction.placeId
+        )
         clearSearch()
         detailJob?.cancel()
         _uiState.update { it.copy(isLoadingPlaceDetail = true, isIndexOpen = false) }

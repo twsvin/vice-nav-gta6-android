@@ -15,6 +15,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,7 +68,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -123,7 +126,6 @@ import com.vicenav.gta6.ui.icons.Gta6BlipBitmapFactory
 import com.vicenav.gta6.ui.icons.Gta6CompassNeedleGlyph
 import com.vicenav.gta6.ui.icons.Gta6LayersGlyph
 import com.vicenav.gta6.ui.icons.Gta6RecenterGlyph
-import com.vicenav.gta6.ui.icons.Gta6StreetViewGlyph
 import com.vicenav.gta6.ui.theme.Gta6Colors
 import com.vicenav.gta6.ui.theme.Gta6Theme
 import kotlinx.coroutines.launch
@@ -994,11 +996,15 @@ fun Gta6MapScreen(
                             isIndexOpen = state.isIndexOpen,
                             searchQuery = state.searchQuery,
                             predictions = state.searchPredictions,
+                            recentSearches = state.recentSearches,
                             onToggleIndex = { viewModel.toggleIndexRail() },
                             onOpenSettings = { viewModel.setSettingsModalVisible(true) },
                             onSearchQueryChange = { viewModel.onSearchQueryChanged(it) },
                             onClearSearch = { viewModel.clearSearch() },
                             onSelectPrediction = { viewModel.onSelectPrediction(it) },
+                            onSelectRecentSearch = { viewModel.onSelectRecentSearch(it) },
+                            onClearRecentSearches = { viewModel.clearRecentSearches() },
+                            onSubmitSearch = { viewModel.onSubmitSearchQuery(it) },
                             hasUpdateAvailable = state.availableUpdate != null,
                             onSearchFocusChanged = { isSearchFocused = it },
                             onSearchInputBoundsChanged = { searchInputBounds = it },
@@ -1083,7 +1089,7 @@ fun Gta6MapScreen(
                 ) {
                     Gta6CompassNeedleGlyph(
                         bearingDegrees = displayBearing,
-                        size = 20.dp
+                        size = 26.dp
                     )
                     Text(
                         text = cardinalFromBearing(displayBearing).substringBefore(" "),
@@ -1155,7 +1161,12 @@ fun Gta6MapScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Gta6StreetViewGlyph(tint = Gta6Colors.SpecialGold, size = 20.dp)
+                        Image(
+                            painter = painterResource(id = R.drawable.gta6_rail_streetview_pegman),
+                            contentDescription = "Street View",
+                            modifier = Modifier.size(28.dp),
+                            contentScale = ContentScale.Fit
+                        )
                     }
                 }
 

@@ -287,6 +287,13 @@ data class StreetViewTarget(
     val title: String
 )
 
+data class RecentSearchEntry(
+    val primaryText: String,
+    val secondaryText: String = "",
+    val placeId: String? = null,
+    val timestampMs: Long = System.currentTimeMillis()
+)
+
 data class Gta6MapUiState(
     val userLocation: LatLng = LatLng(22.2819, 114.1588),
     val hasGpsLock: Boolean = false,
@@ -331,6 +338,7 @@ data class Gta6MapUiState(
     val traversedPolylineIndex: Int = 0,
     val searchQuery: String = "",
     val searchPredictions: List<SearchPrediction> = emptyList(),
+    val recentSearches: List<RecentSearchEntry> = emptyList(),
     val isSearching: Boolean = false,
     val isRouting: Boolean = false,
     val isLoadingNearby: Boolean = false,

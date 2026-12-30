@@ -2,8 +2,11 @@ package com.vicenav.gta6.ui.icons
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -13,10 +16,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.vicenav.gta6.R
 import com.vicenav.gta6.data.Gta6BlipType
 import com.vicenav.gta6.data.Gta6IndexTab
 import com.vicenav.gta6.data.ManeuverType
@@ -532,48 +537,27 @@ fun Gta6TunnelGlyph(tint: Color, modifier: Modifier = Modifier, size: Dp = 16.dp
 fun Gta6CompassNeedleGlyph(
     bearingDegrees: Float,
     modifier: Modifier = Modifier,
-    size: Dp = 20.dp
+    size: Dp = 26.dp
 ) {
-    Canvas(modifier = modifier.size(size)) {
-        val cx = this.size.width / 2f
-        val cy = this.size.height / 2f
-        val r = this.size.minDimension * 0.44f
-        val rad = Math.toRadians(-bearingDegrees.toDouble())
-        val cosA = cos(rad).toFloat()
-        val sinA = sin(rad).toFloat()
-
-        fun rot(x: Float, y: Float) = Offset(cx + x * cosA - y * sinA, cy + x * sinA + y * cosA)
-
-        // Subtle outer compass dial ring
-        drawCircle(
-            color = Color(0x66FFFFFF),
-            radius = r,
-            center = Offset(cx, cy),
-            style = Stroke(width = this.size.minDimension * 0.07f)
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        // Fixed outer compass ring & glass dial
+        Image(
+            painter = painterResource(id = R.drawable.gta6_rail_compass_ring),
+            contentDescription = "Compass Dial",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit
         )
-
-        // Red North triangle
-        val north = Path().apply {
-            val tip = rot(0f, -r * 0.82f)
-            val left = rot(-r * 0.28f, 0f)
-            val right = rot(r * 0.28f, 0f)
-            moveTo(tip.x, tip.y)
-            lineTo(right.x, right.y)
-            lineTo(left.x, left.y)
-            close()
-        }
-        drawPath(north, color = Color(0xFFFF3B4F))
-
-        // White South triangle
-        val south = Path().apply {
-            val tip = rot(0f, r * 0.82f)
-            val left = rot(-r * 0.28f, 0f)
-            val right = rot(r * 0.28f, 0f)
-            moveTo(tip.x, tip.y)
-            lineTo(right.x, right.y)
-            lineTo(left.x, left.y)
-            close()
-        }
-        drawPath(south, color = Color(0xFFD8E0EC))
+        // Rotating needle + center hub following live heading
+        Image(
+            painter = painterResource(id = R.drawable.gta6_rail_compass_needle),
+            contentDescription = "Compass Needle",
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { rotationZ = -bearingDegrees },
+            contentScale = ContentScale.Fit
+        )
     }
 }
