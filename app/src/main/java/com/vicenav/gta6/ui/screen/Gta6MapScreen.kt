@@ -21,6 +21,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -547,6 +550,38 @@ fun Gta6MapScreen(
     val isMicroMode = settings.microBlipsEnabled && state.currentZoom < 13.8f
     val isDedicatedNavMode = state.hudMode == HudMode.DRIVE_HUD && state.activeRoute != null
 
+    // Dynamic lower-third optical anchor in Dedicated Navigation Mode:
+    // Shifts the player chevron cleanly toward the bottom (~64dp above the bottom Drive HUD),
+    // giving ~60%+ forward road visibility ahead and minimizing useless behind-car space.
+    var mapHeightDp by remember { mutableStateOf(820.dp) }
+    var driveHudHeightDp by remember { mutableStateOf(132.dp) }
+    val navBarBottomDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    val mapContentPadding = remember(
+        isDedicatedNavMode,
+        state.isFullRouteOverview,
+        state.isRoutePreviewMode,
+        mapHeightDp,
+        driveHudHeightDp,
+        navBarBottomDp
+    ) {
+        when {
+            isDedicatedNavMode && !state.isFullRouteOverview -> {
+                val chevronFromBottom = (driveHudHeightDp + navBarBottomDp + 64.dp)
+                    .coerceIn(170.dp, mapHeightDp * 0.44f)
+                val maxTop = (mapHeightDp * 0.58f).coerceAtLeast(120.dp)
+                val topPad = (mapHeightDp - chevronFromBottom * 2f).coerceIn(120.dp, maxTop)
+                PaddingValues(top = topPad)
+            }
+            state.isFullRouteOverview || state.isRoutePreviewMode -> {
+                PaddingValues(
+                    top = 124.dp,
+                    bottom = (driveHudHeightDp + navBarBottomDp + 16.dp).coerceIn(130.dp, 260.dp)
+                )
+            }
+            else -> PaddingValues(0.dp)
+        }
+    }
+
     // Breathing "著燈" pulse for congested route segments ONLY
     val hasCongestion = state.activeRoute?.trafficSegments?.isNotEmpty() == true && settings.showCongestionGlow
     val congestionGlowAlpha = if (hasCongestion) {
@@ -573,6 +608,11 @@ fun Gta6MapScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                if (coords.size.height > 0) {
+                    mapHeightDp = with(density) { coords.size.height.toDp() }
+                }
+            }
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -620,6 +660,7 @@ fun Gta6MapScreen(
             cameraPositionState = cameraPositionState,
             properties = mapProperties,
             uiSettings = mapUiSettings,
+            contentPadding = mapContentPadding,
             onPOIClick = { poi ->
                 hideSearchInput()
                 if (!isDedicatedNavMode) {
@@ -663,7 +704,8 @@ fun Gta6MapScreen(
                 val pts = route.polylinePoints
                 if (pts.size >= 2) {
                     val splitIdx = state.traversedPolylineIndex.coerceIn(0, pts.lastIndex - 1)
-                    if (splitIdx > 0) {
+                    // Hide already-traversed route tail during active navigation so behind-car area stays clean
+                    if (splitIdx > 0 && !(isDedicatedNavMode && !state.isFullRouteOverview)) {
                         Polyline(
                             points = pts.subList(0, splitIdx + 1),
                             color = Gta6Colors.VicePink.copy(alpha = 0.26f),
@@ -673,7 +715,36 @@ fun Gta6MapScreen(
                             zIndex = 2f
                         )
                     }
-                    val activeSegment = pts.subList(splitIdx, pts.size)
+                    // Snap remaining route start cleanly to current position along the active segment
+                    // so the route flows strictly forward from the chevron with zero leftover tail behind it
+                    val activeSegment = remember(pts, splitIdx, state.userLocation, isDedicatedNavMode, state.isFullRouteOverview) {
+                        if (isDedicatedNavMode && !state.isFullRouteOverview && splitIdx < pts.lastIndex) {
+                            val a = pts[splitIdx]
+                            val b = pts[splitIdx + 1]
+                            val cosLat = kotlin.math.cos(Math.toRadians((a.latitude + b.latitude) * 0.5))
+                            val dx = (b.longitude - a.longitude) * cosLat
+                            val dy = b.latitude - a.latitude
+                            val lenSq = dx * dx + dy * dy
+                            val t = if (lenSq > 1e-14) {
+                                (((state.userLocation.longitude - a.longitude) * cosLat * dx +
+                                    (state.userLocation.latitude - a.latitude) * dy) / lenSq).coerceIn(0.0, 1.0)
+                            } else 0.0
+                            val snappedStart = LatLng(
+                                a.latitude + t * (b.latitude - a.latitude),
+                                a.longitude + t * (b.longitude - a.longitude)
+                            )
+                            if (GoogleMapsApiClient.distanceMeters(state.userLocation, snappedStart) <= 45.0) {
+                                buildList(pts.size - splitIdx) {
+                                    add(snappedStart)
+                                    for (i in (splitIdx + 1) until pts.size) add(pts[i])
+                                }
+                            } else {
+                                pts.subList(splitIdx, pts.size)
+                            }
+                        } else {
+                            pts.subList(splitIdx, pts.size)
+                        }
+                    }
                     // Subtle Vice Pink neon glow halo
                     Polyline(
                         points = activeSegment,
@@ -703,11 +774,19 @@ fun Gta6MapScreen(
                     )
 
                     if (settings.showCongestionGlow) {
+                        val snappedOrigin = activeSegment.firstOrNull()
                         route.trafficSegments.forEach { seg ->
                             val segStart = maxOf(seg.startIndex, splitIdx)
                             val segEnd = seg.endIndex.coerceAtMost(pts.lastIndex)
                             if (segEnd > segStart) {
-                                val segPts = pts.subList(segStart, segEnd + 1)
+                                val segPts = if (isDedicatedNavMode && !state.isFullRouteOverview && segStart == splitIdx && snappedOrigin != null) {
+                                    buildList(segEnd - segStart + 1) {
+                                        add(snappedOrigin)
+                                        for (i in (segStart + 1)..segEnd) add(pts[i])
+                                    }
+                                } else {
+                                    pts.subList(segStart, segEnd + 1)
+                                }
                                 val baseGlowColor = if (seg.level == TrafficSpeedLevel.TRAFFIC_JAM) {
                                     Color(0xFFFF2A42)
                                 } else {
@@ -1218,6 +1297,13 @@ fun Gta6MapScreen(
                 }
 
                 state.activeRoute != null && state.hudMode != HudMode.ON_FOOT_MINIMAL -> {
+                    Box(
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            if (coords.size.height > 0) {
+                                driveHudHeightDp = with(density) { coords.size.height.toDp() }
+                            }
+                        }
+                    ) {
                     Gta6BottomDriveHud(
                         route = state.activeRoute!!,
                         speedKmh = state.speedKmh,
@@ -1249,6 +1335,7 @@ fun Gta6MapScreen(
                             viewModel.endActiveRoute()
                         }
                     )
+                    }
                 }
             }
         }
