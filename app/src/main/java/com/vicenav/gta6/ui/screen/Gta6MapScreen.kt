@@ -38,11 +38,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,6 +150,8 @@ fun Gta6MapScreen(
     var isCameraFollowingUser by remember { mutableStateOf(true) }
     var preservedZoom by remember { mutableFloatStateOf(15.8f) }
     var wasUserGesturing by remember { mutableStateOf(false) }
+    var isFingerTouchingMap by remember { mutableStateOf(false) }
+    var touchCooldownUntilMs by remember { mutableLongStateOf(0L) }
 
     val isUserGesturing = cameraPositionState.isMoving &&
         cameraPositionState.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE
@@ -154,15 +159,17 @@ fun Gta6MapScreen(
     // -------------------------------------------------------------------------
     // 60 FPS Velocity Dead-Reckoning + Route-Aligned Glide Engine (ZERO Stepping!)
     // Continuously glides at real road velocity between 1-sec GPS fixes AND
-    // locks camera + white chevron in the exact same 60fps Choreographer frame!
+    // immediately yields 0ms on ANY finger touch so map gestures NEVER lock up!
     // -------------------------------------------------------------------------
     val latestTargetLocation by rememberUpdatedState(state.userLocation)
     val latestTargetBearing by rememberUpdatedState(state.userBearing)
     val latestSpeedKmh by rememberUpdatedState(state.speedKmh)
     val latestActiveRoute by rememberUpdatedState(state.activeRoute)
     val latestTraversedIdx by rememberUpdatedState(state.traversedPolylineIndex)
+    val latestFingerTouching by rememberUpdatedState(isFingerTouchingMap)
+    val latestTouchCooldownUntil by rememberUpdatedState(touchCooldownUntilMs)
     val latestCanAutoFollow by rememberUpdatedState(
-        !isUserGesturing && !wasUserGesturing && isCameraFollowingUser &&
+        !isFingerTouchingMap && !isUserGesturing && !wasUserGesturing && isCameraFollowingUser &&
             !state.isRoutePreviewMode && !state.isFullRouteOverview && state.selectedBlip == null
     )
     val latestRotateWithCompass by rememberUpdatedState(
@@ -181,6 +188,10 @@ fun Gta6MapScreen(
         var lastFixNanos = 0L
         var velLat = 0.0
         var velLng = 0.0
+        var lastCamPos: LatLng? = null
+        var lastCamBearing = -999f
+        var lastCamZoom = -1f
+        var lastCamTilt = -1f
 
         while (true) {
             withFrameNanos { frameNanos ->
@@ -284,16 +295,49 @@ fun Gta6MapScreen(
                     displayBearing = (displayBearing + diff * alphaBear + 360f) % 360f
                 }
 
-                // Move camera in the EXACT same 60fps Choreographer frame (zero coroutine restart stutter!)
-                if (latestCanAutoFollow) {
-                    val cam = CameraPosition.Builder()
-                        .target(displayLocation)
-                        .zoom(latestPreservedZoom)
-                        .tilt(if (latestIs3dView) 60f else 0f)
-                        .bearing(if (latestRotateWithCompass) displayBearing else 0f)
-                        .build()
-                    cameraPositionState.move(CameraUpdateFactory.newCameraPosition(cam))
+                // Move camera ONLY when user is NOT touching/cooling down AND camera state actually changed!
+                val nowMs = System.currentTimeMillis()
+                if (latestCanAutoFollow && !latestFingerTouching && nowMs >= latestTouchCooldownUntil) {
+                    val targetTilt = if (latestIs3dView) 60f else 0f
+                    val targetBearing = if (latestRotateWithCompass) displayBearing else 0f
+                    val posMoved = lastCamPos == null || GoogleMapsApiClient.distanceMeters(lastCamPos!!, displayLocation) >= 0.08
+                    var bearDelta = kotlin.math.abs(targetBearing - lastCamBearing)
+                    if (bearDelta > 180f) bearDelta = 360f - bearDelta
+                    val needsMove = posMoved ||
+                        bearDelta >= 0.15f ||
+                        kotlin.math.abs(latestPreservedZoom - lastCamZoom) >= 0.02f ||
+                        kotlin.math.abs(targetTilt - lastCamTilt) >= 0.5f
+
+                    if (needsMove) {
+                        val cam = CameraPosition.Builder()
+                            .target(displayLocation)
+                            .zoom(latestPreservedZoom)
+                            .tilt(targetTilt)
+                            .bearing(targetBearing)
+                            .build()
+                        cameraPositionState.move(CameraUpdateFactory.newCameraPosition(cam))
+                        lastCamPos = displayLocation
+                        lastCamBearing = targetBearing
+                        lastCamZoom = latestPreservedZoom
+                        lastCamTilt = targetTilt
+                    }
+                } else {
+                    lastCamPos = null
                 }
+            }
+        }
+    }
+
+    // After finger lifts from map, wait for momentum fling to settle, then save exact zoom & detach if panned away
+    LaunchedEffect(isFingerTouchingMap, cameraPositionState.isMoving) {
+        if (!isFingerTouchingMap && !cameraPositionState.isMoving && touchCooldownUntilMs > 0L) {
+            preservedZoom = cameraPositionState.position.zoom
+            val distFromPlayer = GoogleMapsApiClient.distanceMeters(
+                cameraPositionState.position.target,
+                displayLocation
+            )
+            if (distFromPlayer > 65.0) {
+                isCameraFollowingUser = false
             }
         }
     }
@@ -472,7 +516,26 @@ fun Gta6MapScreen(
         (state.activeProximityHazard != null && state.activeProximityHazard?.type != HazardType.TRAFFIC_JAM)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Live Google Map Base Layer
+        // 1. Live Google Map Base Layer (with 0ms PointerEventPass.Initial touch detector so follow NEVER steals gestures!)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val anyPressed = event.changes.any { it.pressed }
+                            if (anyPressed) {
+                                isFingerTouchingMap = true
+                                touchCooldownUntilMs = System.currentTimeMillis() + 700L
+                            } else if (isFingerTouchingMap) {
+                                isFingerTouchingMap = false
+                                touchCooldownUntilMs = System.currentTimeMillis() + 700L
+                            }
+                        }
+                    }
+                }
+        ) {
         GoogleMap(
             modifier = Modifier.fillMaxSize(),
             cameraPositionState = cameraPositionState,
@@ -683,6 +746,7 @@ fun Gta6MapScreen(
                 rotation = displayBearing,
                 zIndex = 20f
             )
+        }
         }
 
         // Top Gradient Scrim

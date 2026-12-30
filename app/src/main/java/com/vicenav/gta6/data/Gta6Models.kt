@@ -156,7 +156,7 @@ enum class HkTunnelOption(
     val axisHeadingDeg: Int
 ) {
     // Exact Google road-graph dual-tube coordinates: viaPoint = SB (or EB), viaPointReverse = NB (or WB)
-    CROSS_HARBOUR("紅隧", "紅磡海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29396, 114.18167), LatLng(22.29406, 114.18158), false, 175),
+    CROSS_HARBOUR("紅隧", "紅磡海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29480, 114.18190), LatLng(22.29480, 114.18110), false, 175),
     WESTERN_HARBOUR("西隧", "西區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29567, 114.15172), LatLng(22.29686, 114.15264), false, 195),
     EASTERN_HARBOUR("東隧", "東區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29615, 114.22487), LatLng(22.29556, 114.22348), false, 190),
     LION_ROCK("獅隧", "獅子山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.35635, 114.17361), LatLng(22.35637, 114.17293), false, 195),
