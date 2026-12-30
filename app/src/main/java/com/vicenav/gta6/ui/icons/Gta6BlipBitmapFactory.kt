@@ -99,7 +99,7 @@ object Gta6BlipBitmapFactory {
     fun getPlayerChevronIcon(context: Context): BitmapDescriptor {
         cache["PLAYER_CHEVRON"]?.let { return it }
         val density = context.resources.displayMetrics.density
-        val size = (58f * density).toInt()
+        val size = (72f * density).toInt()
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val cx = size / 2f
@@ -107,32 +107,32 @@ object Gta6BlipBitmapFactory {
 
         // Forward radar field-of-view cone (subtle GTA 6 translucent white/pink wedge)
         val fovPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(48, 255, 255, 255)
+            color = Color.argb(52, 255, 255, 255)
             style = Paint.Style.FILL
         }
-        val coneRect = RectF(cx - 24f * density, cy - 26f * density, cx + 24f * density, cy + 22f * density)
+        val coneRect = RectF(cx - 30f * density, cy - 32f * density, cx + 30f * density, cy + 28f * density)
         c.drawArc(coneRect, -128f, 76f, true, fovPaint)
 
         // Outer soft neon-pink halo pulse ring around player center
         val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(72, 255, 59, 154)
+            color = Color.argb(80, 255, 59, 154)
             style = Paint.Style.FILL
         }
-        c.drawCircle(cx, cy, 13f * density, haloPaint)
+        c.drawCircle(cx, cy, 16.5f * density, haloPaint)
 
         // Classic GTA 6 Crisp White Directional Chevron Arrow with thick matte-black border
         val arrowPath = Path().apply {
-            moveTo(cx, cy - 13.5f * density)
-            lineTo(cx + 10.5f * density, cy + 10.5f * density)
-            lineTo(cx, cy + 5.2f * density)
-            lineTo(cx - 10.5f * density, cy + 10.5f * density)
+            moveTo(cx, cy - 17.5f * density)
+            lineTo(cx + 13.5f * density, cy + 13.5f * density)
+            lineTo(cx, cy + 6.8f * density)
+            lineTo(cx - 13.5f * density, cy + 13.5f * density)
             close()
         }
 
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#0A0C10")
             style = Paint.Style.STROKE
-            strokeWidth = 3.2f * density
+            strokeWidth = 3.8f * density
             strokeJoin = Paint.Join.ROUND
         }
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -334,7 +334,9 @@ object Gta6BlipBitmapFactory {
         val cy = size / 2f
 
         val dotColor = when (blip.type) {
-            Gta6BlipType.MAIN_STORY, Gta6BlipType.OPTIONAL_STORY, Gta6BlipType.CUSTOM_WAYPOINT ->
+            Gta6BlipType.CUSTOM_WAYPOINT ->
+                Color.parseColor("#3AE0D6")
+            Gta6BlipType.MAIN_STORY, Gta6BlipType.OPTIONAL_STORY ->
                 Color.parseColor("#FF3B9A")
             Gta6BlipType.SIDE_ERRAND, Gta6BlipType.NIGHTLIFE_CLUB ->
                 Color.parseColor("#A855F7")
@@ -371,8 +373,14 @@ object Gta6BlipBitmapFactory {
         val cy = size / 2f
         val r = (if (isSelected) 16.5f else 14f) * density
 
-        // Selection or Waypoint neon-pink outer glow halo
-        if (isSelected || blip.type == Gta6BlipType.CUSTOM_WAYPOINT) {
+        // Selection or Waypoint outer glow halo (Tiffany Blue for Waypoints, Vice Pink for selected POIs)
+        if (blip.type == Gta6BlipType.CUSTOM_WAYPOINT) {
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = Color.argb(115, 58, 224, 214)
+                style = Paint.Style.FILL
+            }
+            c.drawCircle(cx, cy, r + 5.5f * density, glowPaint)
+        } else if (isSelected) {
             val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.color = Color.argb(115, 255, 59, 154)
                 style = Paint.Style.FILL

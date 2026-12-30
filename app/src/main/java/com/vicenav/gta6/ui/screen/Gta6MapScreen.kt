@@ -329,7 +329,7 @@ fun Gta6MapScreen(
     LaunchedEffect(state.hudMode) {
         if (state.hudMode == HudMode.DRIVE_HUD) {
             isCameraFollowingUser = true
-            preservedZoom = if (state.activeRoute?.travelMode == TravelMode.WALK) 18.0f else 17.4f
+            preservedZoom = if (state.activeRoute?.travelMode == TravelMode.WALK) 18.8f else 18.4f
         } else if (state.hudMode == HudMode.PAUSE_MAP && !state.isRoutePreviewMode) {
             preservedZoom = preservedZoom.coerceIn(13.5f, 16.5f)
         }
@@ -510,7 +510,10 @@ fun Gta6MapScreen(
                 }
             }
 
-            // GTA 6 Neon-Pink Route Polyline + Pulsing "著燈" Congestion Highlights
+            // GTA 6 Bold Neon-Pink Route Polyline (DPI-scaled!) + Pulsing "著燈" Congestion Highlights
+            val mapDensity = context.resources.displayMetrics.density
+            val isNavScale = state.hudMode == HudMode.DRIVE_HUD && !state.isFullRouteOverview
+            val routeScale = if (isNavScale) 1.24f else 0.94f
             state.activeRoute?.let { route ->
                 val pts = route.polylinePoints
                 if (pts.size >= 2) {
@@ -519,25 +522,36 @@ fun Gta6MapScreen(
                         Polyline(
                             points = pts.subList(0, splitIdx + 1),
                             color = Gta6Colors.VicePink.copy(alpha = 0.28f),
-                            width = 14f,
+                            width = 7.5f * mapDensity * routeScale,
                             startCap = RoundCap(),
                             endCap = RoundCap(),
                             zIndex = 2f
                         )
                     }
                     val activeSegment = pts.subList(splitIdx, pts.size)
+                    // Outer Vice Pink neon glow halo
                     Polyline(
                         points = activeSegment,
                         color = Gta6Colors.VicePinkGlow,
-                        width = 28f,
+                        width = 21f * mapDensity * routeScale,
                         startCap = RoundCap(),
                         endCap = RoundCap(),
                         zIndex = 3f
                     )
+                    // Crisp GTA 6 matte-black casing border for high contrast
+                    Polyline(
+                        points = activeSegment,
+                        color = Color(0xE60A0C10),
+                        width = 13f * mapDensity * routeScale,
+                        startCap = RoundCap(),
+                        endCap = RoundCap(),
+                        zIndex = 3.5f
+                    )
+                    // Bold vibrant GTA 6 Vice Pink core path
                     Polyline(
                         points = activeSegment,
                         color = Gta6Colors.VicePink,
-                        width = 13f,
+                        width = 9.5f * mapDensity * routeScale,
                         startCap = RoundCap(),
                         endCap = RoundCap(),
                         zIndex = 4f
@@ -556,16 +570,16 @@ fun Gta6MapScreen(
                                 }
                                 Polyline(
                                     points = segPts,
-                                    color = baseGlowColor.copy(alpha = congestionGlowAlpha * 0.65f),
-                                    width = 34f,
+                                    color = baseGlowColor.copy(alpha = congestionGlowAlpha * 0.68f),
+                                    width = 24f * mapDensity * routeScale,
                                     startCap = RoundCap(),
                                     endCap = RoundCap(),
                                     zIndex = 5f
                                 )
                                 Polyline(
                                     points = segPts,
-                                    color = baseGlowColor.copy(alpha = (0.72f + congestionGlowAlpha * 0.28f).coerceAtMost(1f)),
-                                    width = 14f,
+                                    color = baseGlowColor.copy(alpha = (0.76f + congestionGlowAlpha * 0.24f).coerceAtMost(1f)),
+                                    width = 10.5f * mapDensity * routeScale,
                                     startCap = RoundCap(),
                                     endCap = RoundCap(),
                                     zIndex = 6f
