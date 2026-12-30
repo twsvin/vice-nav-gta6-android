@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,11 +25,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vicenav.gta6.data.HkTunnelOption
 import com.vicenav.gta6.data.TunnelCorridor
@@ -37,17 +43,28 @@ import com.vicenav.gta6.ui.icons.Gta6TunnelGlyph
 import com.vicenav.gta6.ui.theme.Gta6Colors
 
 /**
- * Interactive Hong Kong Tunnel Selector Modal
- * Lets drivers choose which tunnel to route through (紅隧 / 西隧 / 東隧 / 獅隧 / 大老山 / 尖山 / 將藍 etc.)
+ * Multi-Corridor Interactive Hong Kong Tunnel & Alternative Route Picker Modal.
+ * Each of the 5 corridors (將軍澳出口 / 過海三隧 / 港島南 / 九龍↔新界 / 大欖隧道) is independent:
+ * - Within each corridor: pick 1 option or 「自動」
+ * - Across corridors: freely combine (e.g., 將藍 + 紅隧 + 薄扶林道)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Gta6TunnelPickerModal(
-    selectedTunnel: HkTunnelOption?,
+    selectedByCorridor: Map<TunnelCorridor, HkTunnelOption>,
     suggestedTunnels: List<HkTunnelOption>,
-    onSelectTunnel: (HkTunnelOption?) -> Unit,
+    onApplySelections: (Map<TunnelCorridor, HkTunnelOption>) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var draftSelections by remember(selectedByCorridor) { mutableStateOf(selectedByCorridor) }
+    val suggestedCorridors = remember(suggestedTunnels) {
+        suggestedTunnels.map { it.corridor }.toSet()
+    }
+    val orderedCorridors = remember(suggestedCorridors) {
+        val all = TunnelCorridor.values().toList()
+        all.filter { it in suggestedCorridors } + all.filter { it !in suggestedCorridors }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -64,16 +81,16 @@ fun Gta6TunnelPickerModal(
                 .background(Gta6Colors.HudBgDeep)
                 .border(1.2.dp, Gta6Colors.VicePink.copy(alpha = 0.85f), RoundedCornerShape(18.dp))
                 .clickable(enabled = false) {}
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(11.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Box(
                         modifier = Modifier
                             .size(34.dp)
@@ -87,13 +104,13 @@ fun Gta6TunnelPickerModal(
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "TUNNEL ROUTING // 揀選指定隧道",
+                            text = "CORRIDOR ROUTING // 多段隧道及替代路",
                             style = MaterialTheme.typography.labelSmall,
                             color = Gta6Colors.VicePinkBright
                         )
                         Text(
-                            text = "選擇過海或跨區隧道",
-                            style = MaterialTheme.typography.headlineSmall,
+                            text = "每組可各揀一項 · 跨組自由組合",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
                             color = Gta6Colors.TextPrimary
                         )
                     }
@@ -110,42 +127,43 @@ fun Gta6TunnelPickerModal(
                 }
             }
 
-            // Auto Fastest option
-            val isAuto = selectedTunnel == null
+            // Global Auto Fastest reset card
+            val isAllAuto = draftSelections.isEmpty()
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(11.dp))
-                    .background(if (isAuto) Gta6Colors.VicePink.copy(alpha = 0.22f) else Gta6Colors.HudBgElevated)
+                    .background(if (isAllAuto) Gta6Colors.VicePink.copy(alpha = 0.22f) else Gta6Colors.HudBgElevated)
                     .border(
                         1.2.dp,
-                        if (isAuto) Gta6Colors.VicePink else Gta6Colors.HudBorder,
+                        if (isAllAuto) Gta6Colors.VicePink else Gta6Colors.HudBorder,
                         RoundedCornerShape(11.dp)
                     )
                     .clickable {
-                        onSelectTunnel(null)
+                        draftSelections = emptyMap()
+                        onApplySelections(emptyMap())
                         onDismiss()
                     }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "自動最快路線 (AUTO FASTEST)",
+                            text = "全部自動最快 (AUTO FASTEST)",
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (isAuto) Gta6Colors.VicePinkBright else Gta6Colors.TextPrimary
+                            color = if (isAllAuto) Gta6Colors.VicePinkBright else Gta6Colors.TextPrimary
                         )
                         Text(
-                            text = "由 Google Routes API 按即時路況自動揀最快隧道",
+                            text = "清除所有指定路段，由 Google Routes 按即時路況揀最快路線",
                             style = MaterialTheme.typography.bodySmall,
                             color = Gta6Colors.TextSecondary
                         )
                     }
-                    if (isAuto) {
+                    if (isAllAuto) {
                         Text(
                             text = "ACTIVE",
                             style = MaterialTheme.typography.labelSmall,
@@ -155,59 +173,135 @@ fun Gta6TunnelPickerModal(
                 }
             }
 
-            // Highlighted Smart Suggestions (if crossing Harbour / Lion Rock etc.)
-            if (suggestedTunnels.isNotEmpty()) {
-                Text(
-                    text = "偵測到今次路線建議隧道",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Gta6Colors.SpecialGold
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    suggestedTunnels.forEach { tunnel ->
-                        TunnelChoiceChip(
-                            tunnel = tunnel,
-                            selected = selectedTunnel == tunnel,
-                            highlighted = true,
-                            onClick = {
-                                onSelectTunnel(tunnel)
-                                onDismiss()
+            // Scrollable 5-Corridor Sections
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 390.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                orderedCorridors.forEachIndexed { idx, corridor ->
+                    if (idx > 0) HorizontalDivider(color = Gta6Colors.HudDivider)
+                    val options = HkTunnelOption.values().filter { it.corridor == corridor }
+                    val currentChoice = draftSelections[corridor]
+                    val isSuggested = corridor in suggestedCorridors
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = corridor.labelZh,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black),
+                                color = if (isSuggested) Gta6Colors.SpecialGold else Gta6Colors.TextPrimary
+                            )
+                            if (isSuggested) {
+                                Text(
+                                    text = "建議路段",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color(0xFF0A0C10),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(Gta6Colors.SpecialGold)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
                             }
-                        )
+                            if (currentChoice != null) {
+                                Text(
+                                    text = "· 已揀：${currentChoice.shortName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Gta6Colors.VicePinkBright
+                                )
+                            }
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            // Per-corridor Auto option (cancels ONLY this corridor!)
+                            CorridorAutoChip(
+                                selected = currentChoice == null,
+                                onClick = {
+                                    draftSelections = draftSelections - corridor
+                                }
+                            )
+                            options.forEach { opt ->
+                                TunnelChoiceChip(
+                                    tunnel = opt,
+                                    selected = currentChoice == opt,
+                                    highlighted = isSuggested,
+                                    onClick = {
+                                        draftSelections = draftSelections + (corridor to opt)
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
-                HorizontalDivider(color = Gta6Colors.HudDivider)
             }
 
-            // All Hong Kong Tunnels by Corridor
-            TunnelCorridor.values().forEach { corridor ->
-                val list = HkTunnelOption.values().filter { it.corridor == corridor }
-                Text(
-                    text = corridor.labelZh,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Gta6Colors.TextSecondary
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    list.forEach { tunnel ->
-                        TunnelChoiceChip(
-                            tunnel = tunnel,
-                            selected = selectedTunnel == tunnel,
-                            highlighted = false,
-                            onClick = {
-                                onSelectTunnel(tunnel)
-                                onDismiss()
-                            }
-                        )
-                    }
-                }
+            // Bottom Apply CTA showing current multi-corridor combination
+            val selectedOrdered = TunnelCorridor.values().mapNotNull { draftSelections[it] }
+            val ctaText = if (selectedOrdered.isEmpty()) {
+                "套用自動最快路線"
+            } else {
+                "套用路線：${selectedOrdered.joinToString(" ＋ ") { it.shortName }}"
             }
-            Spacer(Modifier.height(2.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Gta6Colors.VicePink)
+                    .clickable {
+                        onApplySelections(draftSelections)
+                        onDismiss()
+                    }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = ctaText,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black),
+                    color = Color(0xFF0A0C10),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun CorridorAutoChip(
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Gta6Colors.VicePink.copy(alpha = 0.22f) else Gta6Colors.HudBgElevated)
+            .border(
+                1.dp,
+                if (selected) Gta6Colors.VicePink else Gta6Colors.HudBorder,
+                RoundedCornerShape(10.dp)
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 11.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = "自動",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
+            color = if (selected) Gta6Colors.VicePinkBright else Gta6Colors.TextPrimary
+        )
+        Text(
+            text = "唔指定",
+            style = MaterialTheme.typography.bodySmall,
+            color = Gta6Colors.TextSecondary
+        )
     }
 }
 
@@ -229,7 +323,7 @@ private fun TunnelChoiceChip(
             .background(if (selected) Gta6Colors.VicePink.copy(alpha = 0.24f) else Gta6Colors.HudBgElevated)
             .border(1.dp, borderCol, RoundedCornerShape(10.dp))
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 11.dp, vertical = 8.dp)
     ) {
         Text(
             text = tunnel.shortName,

@@ -138,12 +138,14 @@ data class TrafficSegment(
 )
 
 /**
- * Major Hong Kong Tunnels for interactive tunnel route selection
+ * Major Hong Kong Tunnels & Alternative Road Corridors (independent groups: pick 1 per corridor)
  */
-enum class TunnelCorridor(val labelZh: String) {
-    HARBOUR("過海三隧"),
-    KOWLOON_NT("九龍 ↔ 新界"),
-    EAST_SOUTH("將軍澳 / 港島南 / 大欖")
+enum class TunnelCorridor(val labelZh: String, val shortLabelZh: String) {
+    TKO_EXIT("將軍澳出口", "將軍澳"),
+    HARBOUR("過海三隧", "過海"),
+    HK_SOUTH("港島南", "港島南"),
+    KOWLOON_NT("九龍 ↔ 新界", "九龍新界"),
+    TAI_LAM("大欖隧道", "大欖")
 }
 
 enum class HkTunnelOption(
@@ -155,21 +157,27 @@ enum class HkTunnelOption(
     val isEastWest: Boolean,
     val axisHeadingDeg: Int
 ) {
-    // Exact Google road-graph dual-tube coordinates: viaPoint = SB (or EB), viaPointReverse = NB (or WB)
+    // Exact Google road-graph dual-tube / dual-carriageway coordinates: viaPoint = SB (or EB), viaPointReverse = NB (or WB)
+    TKO_TUNNEL("將軍澳", "將軍澳隧道", TunnelCorridor.TKO_EXIT, LatLng(22.32040, 114.24807), LatLng(22.32003, 114.24797), true, 105),
+    TKO_LAM_TIN("將藍", "將軍澳－藍田隧道", TunnelCorridor.TKO_EXIT, LatLng(22.30170, 114.24650), LatLng(22.30163, 114.24625), true, 115),
     CROSS_HARBOUR("紅隧", "紅磡海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29480, 114.18190), LatLng(22.29480, 114.18110), false, 175),
-    WESTERN_HARBOUR("西隧", "西區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29567, 114.15172), LatLng(22.29686, 114.15264), false, 195),
     EASTERN_HARBOUR("東隧", "東區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29615, 114.22487), LatLng(22.29556, 114.22348), false, 190),
+    WESTERN_HARBOUR("西隧", "西區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29567, 114.15172), LatLng(22.29686, 114.15264), false, 195),
+    ABERDEEN("香港仔", "香港仔隧道", TunnelCorridor.HK_SOUTH, LatLng(22.25775, 114.18033), LatLng(22.25744, 114.17992), false, 185),
+    POK_FU_LAM_ROAD("薄扶林道", "薄扶林道 (瑪麗醫院)", TunnelCorridor.HK_SOUTH, LatLng(22.26868, 114.13106), LatLng(22.26834, 114.13124), false, 142),
     LION_ROCK("獅隧", "獅子山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.35635, 114.17361), LatLng(22.35637, 114.17293), false, 195),
     TATES_CAIRN("大老山", "大老山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.36188, 114.21143), LatLng(22.36184, 114.21103), false, 170),
     EAGLES_NEST("尖山/青沙", "尖山隧道 (青沙公路)", TunnelCorridor.KOWLOON_NT, LatLng(22.35640, 114.15893), LatLng(22.35640, 114.15893), false, 200),
     SHING_MUN("城門", "城門隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.37691, 114.15211), LatLng(22.37657, 114.15203), true, 90),
-    TKO_TUNNEL("將軍澳", "將軍澳隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.32040, 114.24807), LatLng(22.32003, 114.24797), true, 105),
-    TKO_LAM_TIN("將藍", "將軍澳－藍田隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.30170, 114.24650), LatLng(22.30163, 114.24625), true, 115),
-    ABERDEEN("香港仔", "香港仔隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.25775, 114.18033), LatLng(22.25744, 114.17992), false, 185),
-    TAI_LAM("大欖", "大欖隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.40419, 114.06008), LatLng(22.40398, 114.05965), false, 190);
+    TAI_LAM("大欖", "大欖隧道", TunnelCorridor.TAI_LAM, LatLng(22.40419, 114.06008), LatLng(22.40398, 114.05965), false, 190);
 
-    fun resolveTube(origin: LatLng, destination: LatLng): Pair<LatLng, Int> {
-        val usePrimary = if (isEastWest) origin.longitude <= destination.longitude else origin.latitude >= destination.latitude
+    fun midPoint(): LatLng = LatLng(
+        (viaPoint.latitude + viaPointReverse.latitude) * 0.5,
+        (viaPoint.longitude + viaPointReverse.longitude) * 0.5
+    )
+
+    fun resolveTube(from: LatLng, to: LatLng): Pair<LatLng, Int> {
+        val usePrimary = if (isEastWest) from.longitude <= to.longitude else from.latitude >= to.latitude
         val pt = if (usePrimary) viaPoint else viaPointReverse
         val hdg = if (usePrimary) axisHeadingDeg else (axisHeadingDeg + 180) % 360
         return pt to hdg
@@ -210,7 +218,9 @@ data class NavigationRoute(
     val destinationName: String,
     val destinationPosition: LatLng,
     val travelMode: TravelMode,
-    val viaTunnel: HkTunnelOption? = null,
+    val viaTunnels: List<HkTunnelOption> = emptyList(),
+    val ignoredViaTunnels: List<HkTunnelOption> = emptyList(),
+    val routeWarningMessage: String? = null,
     val totalDistanceText: String,
     val totalDistanceMeters: Int,
     val totalDurationText: String,
@@ -316,7 +326,7 @@ data class Gta6MapUiState(
     val activeRoute: NavigationRoute? = null,
     val isRoutePreviewMode: Boolean = false,
     val isFullRouteOverview: Boolean = false,
-    val selectedTunnel: HkTunnelOption? = null,
+    val selectedByCorridor: Map<TunnelCorridor, HkTunnelOption> = emptyMap(),
     val suggestedTunnels: List<HkTunnelOption> = emptyList(),
     val showTunnelPicker: Boolean = false,
     val routeTrafficLights: List<TrafficSignalPoint> = emptyList(),

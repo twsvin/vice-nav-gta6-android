@@ -1290,13 +1290,13 @@ fun Gta6MapScreen(
                         userLocation = displayLocation,
                         distanceUnit = settings.distanceUnit,
                         selectedTravelMode = settings.travelMode,
-                        selectedTunnel = state.selectedTunnel,
+                        selectedByCorridor = state.selectedByCorridor,
                         suggestedTunnels = state.suggestedTunnels,
                         isRouting = state.isRouting,
                         loadPhoto = { viewModel.loadPlacePhoto(it) },
                         loadStreetViewThumb = { viewModel.loadStreetViewThumb(it) },
                         onSelectTravelMode = { viewModel.selectTravelMode(it) },
-                        onSelectTunnel = { viewModel.selectTunnel(it) },
+                        onSelectCorridorOption = { corridor, opt -> viewModel.selectCorridorOption(corridor, opt) },
                         onOpenTunnelPicker = { viewModel.setTunnelPickerVisible(true) },
                         onPreviewRoute = { blip, mode -> viewModel.previewRoute(blip, mode) },
                         onStartGpsRoute = { blip, mode ->
@@ -1314,11 +1314,11 @@ fun Gta6MapScreen(
                     Gta6RoutePreviewCard(
                         route = state.activeRoute!!,
                         distanceUnit = settings.distanceUnit,
-                        selectedTunnel = state.selectedTunnel,
+                        selectedByCorridor = state.selectedByCorridor,
                         suggestedTunnels = state.suggestedTunnels,
                         trafficLightsCount = state.routeTrafficLights.size,
                         onSelectTravelMode = { viewModel.selectTravelMode(it) },
-                        onSelectTunnel = { viewModel.selectTunnel(it) },
+                        onSelectCorridorOption = { corridor, opt -> viewModel.selectCorridorOption(corridor, opt) },
                         onOpenTunnelPicker = { viewModel.setTunnelPickerVisible(true) },
                         onStartNavigation = {
                             isCameraFollowingUser = true
@@ -1346,7 +1346,7 @@ fun Gta6MapScreen(
                         headingUpEnabled = settings.headingUpNavigation,
                         voiceEnabled = settings.voiceEnabled,
                         isFullRouteOverview = state.isFullRouteOverview,
-                        selectedTunnel = state.selectedTunnel,
+                        selectedByCorridor = state.selectedByCorridor,
                         hasNearbyCctv = state.nearbyCctvCameras.isNotEmpty(),
                         isSimulating = state.isSimulatingDrive,
                         pursuitFxEnabled = isRedBlueStrobeAlert,
@@ -1394,12 +1394,12 @@ fun Gta6MapScreen(
             )
         }
 
-        // 9. Interactive Hong Kong Tunnel Picker Modal
+        // 9. Interactive Multi-Corridor Hong Kong Tunnel Picker Modal
         if (state.showTunnelPicker) {
             Gta6TunnelPickerModal(
-                selectedTunnel = state.selectedTunnel,
+                selectedByCorridor = state.selectedByCorridor,
                 suggestedTunnels = state.suggestedTunnels,
-                onSelectTunnel = { viewModel.selectTunnel(it) },
+                onApplySelections = { viewModel.applyCorridorSelections(it) },
                 onDismiss = { viewModel.setTunnelPickerVisible(false) }
             )
         }
@@ -1662,7 +1662,7 @@ fun Gta6DriveHudPreview() {
                 headingUpEnabled = true,
                 voiceEnabled = true,
                 isFullRouteOverview = false,
-                selectedTunnel = null,
+                selectedByCorridor = emptyMap(),
                 hasNearbyCctv = true,
                 isSimulating = true,
                 pursuitFxEnabled = true,

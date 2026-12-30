@@ -293,26 +293,7 @@ class RoadIntelligenceClient {
 
             val suggestions = LinkedHashSet<HkTunnelOption>()
 
-            // 1. Cross-Harbour check (rough Victoria Harbour line ~ lat 22.292)
-            val originIsHkIsland = origin.latitude < 22.292 && origin.longitude in 114.11..114.27
-            val destIsHkIsland = destination.latitude < 22.292 && destination.longitude in 114.11..114.27
-            if (originIsHkIsland != destIsHkIsland) {
-                suggestions.add(HkTunnelOption.CROSS_HARBOUR)
-                suggestions.add(HkTunnelOption.WESTERN_HARBOUR)
-                suggestions.add(HkTunnelOption.EASTERN_HARBOUR)
-            }
-
-            // 2. Kowloon <-> Sha Tin / East NT check (~ lat 22.355 ridge)
-            val southOfRidge = minOf(origin.latitude, destination.latitude) < 22.348
-            val northOfRidge = maxOf(origin.latitude, destination.latitude) > 22.365
-            if (southOfRidge && northOfRidge) {
-                suggestions.add(HkTunnelOption.LION_ROCK)
-                suggestions.add(HkTunnelOption.TATES_CAIRN)
-                suggestions.add(HkTunnelOption.EAGLES_NEST)
-                suggestions.add(HkTunnelOption.SHING_MUN)
-            }
-
-            // 3. Tseung Kwan O corridor (east of lng 114.245)
+            // 1. Tseung Kwan O corridor (east of lng 114.245)
             val oneInTko = (origin.longitude > 114.245 && origin.latitude in 22.28..22.34) !=
                 (destination.longitude > 114.245 && destination.latitude in 22.28..22.34)
             if (oneInTko) {
@@ -320,11 +301,31 @@ class RoadIntelligenceClient {
                 suggestions.add(HkTunnelOption.TKO_LAM_TIN)
             }
 
-            // 4. Aberdeen / Southern District (south of lat 22.260 on HK Island)
-            val oneInSouth = (origin.latitude < 22.260 && origin.longitude in 114.13..114.24) !=
-                (destination.latitude < 22.260 && destination.longitude in 114.13..114.24)
+            // 2. Cross-Harbour check (rough Victoria Harbour line ~ lat 22.292)
+            val originIsHkIsland = origin.latitude < 22.292 && origin.longitude in 114.11..114.27
+            val destIsHkIsland = destination.latitude < 22.292 && destination.longitude in 114.11..114.27
+            if (originIsHkIsland != destIsHkIsland) {
+                suggestions.add(HkTunnelOption.CROSS_HARBOUR)
+                suggestions.add(HkTunnelOption.EASTERN_HARBOUR)
+                suggestions.add(HkTunnelOption.WESTERN_HARBOUR)
+            }
+
+            // 3. Hong Kong Island South (Aberdeen / Wong Chuk Hang / Ap Lei Chau / Southern District)
+            val oneInSouth = (origin.latitude < 22.264 && origin.longitude in 114.12..114.24) !=
+                (destination.latitude < 22.264 && destination.longitude in 114.12..114.24)
             if (oneInSouth) {
                 suggestions.add(HkTunnelOption.ABERDEEN)
+                suggestions.add(HkTunnelOption.POK_FU_LAM_ROAD)
+            }
+
+            // 4. Kowloon <-> Sha Tin / East NT check (~ lat 22.355 ridge)
+            val southOfRidge = minOf(origin.latitude, destination.latitude) < 22.348
+            val northOfRidge = maxOf(origin.latitude, destination.latitude) > 22.365
+            if (southOfRidge && northOfRidge) {
+                suggestions.add(HkTunnelOption.LION_ROCK)
+                suggestions.add(HkTunnelOption.TATES_CAIRN)
+                suggestions.add(HkTunnelOption.EAGLES_NEST)
+                suggestions.add(HkTunnelOption.SHING_MUN)
             }
 
             // 5. Yuen Long / Tuen Mun / NW NT (Tai Lam Tunnel)

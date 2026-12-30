@@ -33,6 +33,7 @@ import com.vicenav.gta6.data.HkTunnelOption
 import com.vicenav.gta6.data.NavigationRoute
 import com.vicenav.gta6.data.TrafficSpeedLevel
 import com.vicenav.gta6.data.TravelMode
+import com.vicenav.gta6.data.TunnelCorridor
 import com.vicenav.gta6.ui.icons.Gta6CloseGlyph
 import com.vicenav.gta6.ui.icons.Gta6PlayerChevronGlyph
 import com.vicenav.gta6.ui.theme.Gta6Colors
@@ -45,11 +46,11 @@ import com.vicenav.gta6.ui.theme.Gta6Colors
 fun Gta6RoutePreviewCard(
     route: NavigationRoute,
     distanceUnit: DistanceUnit,
-    selectedTunnel: HkTunnelOption?,
+    selectedByCorridor: Map<TunnelCorridor, HkTunnelOption>,
     suggestedTunnels: List<HkTunnelOption>,
     trafficLightsCount: Int,
     onSelectTravelMode: (TravelMode) -> Unit,
-    onSelectTunnel: (HkTunnelOption?) -> Unit,
+    onSelectCorridorOption: (TunnelCorridor, HkTunnelOption?) -> Unit,
     onOpenTunnelPicker: () -> Unit,
     onStartNavigation: () -> Unit,
     onClosePreview: () -> Unit,
@@ -170,62 +171,80 @@ fun Gta6RoutePreviewCard(
             }
         }
 
-        // Quick Tunnel Picker Row when driving / riding
-        if (route.travelMode != TravelMode.WALK && (suggestedTunnels.isNotEmpty() || selectedTunnel != null)) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item {
-                    val isAuto = selectedTunnel == null
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isAuto) Gta6Colors.VicePink.copy(alpha = 0.24f) else Gta6Colors.HudBgElevated)
-                            .border(1.dp, if (isAuto) Gta6Colors.VicePink else Gta6Colors.HudBorder, RoundedCornerShape(8.dp))
-                            .clickable { onSelectTunnel(null) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+        // Multi-Corridor Grouped Quick Tunnel Selector when driving / riding
+        val activeCorridors = TunnelCorridor.values().filter { corridor ->
+            suggestedTunnels.any { it.corridor == corridor } || selectedByCorridor.containsKey(corridor)
+        }
+        if (route.travelMode != TravelMode.WALK && (activeCorridors.isNotEmpty() || selectedByCorridor.isNotEmpty())) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                activeCorridors.forEach { corridor ->
+                    val options = HkTunnelOption.values().filter { it.corridor == corridor }
+                    val curChoice = selectedByCorridor[corridor]
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "自動隧道",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (isAuto) Gta6Colors.VicePinkBright else Gta6Colors.TextPrimary
-                        )
-                    }
-                }
-                items(suggestedTunnels, key = { it.name }) { tunnel ->
-                    val isSel = selectedTunnel == tunnel
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSel) Gta6Colors.VicePink.copy(alpha = 0.24f) else Gta6Colors.HudBgElevated)
-                            .border(
-                                1.dp,
-                                if (isSel) Gta6Colors.VicePink else Gta6Colors.SpecialGold.copy(alpha = 0.6f),
-                                RoundedCornerShape(8.dp)
+                        item {
+                            Text(
+                                text = "${corridor.shortLabelZh}:",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                color = Gta6Colors.SpecialGold,
+                                modifier = Modifier.padding(end = 2.dp)
                             )
-                            .clickable { onSelectTunnel(tunnel) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = tunnel.shortName,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (isSel) Gta6Colors.VicePinkBright else Gta6Colors.TextPrimary
-                        )
+                        }
+                        item {
+                            val isAuto = curChoice == null
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isAuto) Gta6Colors.VicePink.copy(alpha = 0.24f) else Gta6Colors.HudBgElevated)
+                                    .border(1.dp, if (isAuto) Gta6Colors.VicePink else Gta6Colors.HudBorder, RoundedCornerShape(8.dp))
+                                    .clickable { onSelectCorridorOption(corridor, null) }
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "自動",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isAuto) Gta6Colors.VicePinkBright else Gta6Colors.TextPrimary
+                                )
+                            }
+                        }
+                        items(options, key = { it.name }) { opt ->
+                            val isSel = curChoice == opt
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSel) Gta6Colors.VicePink.copy(alpha = 0.24f) else Gta6Colors.HudBgElevated)
+                                    .border(
+                                        1.dp,
+                                        if (isSel) Gta6Colors.VicePink else Gta6Colors.SpecialGold.copy(alpha = 0.55f),
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable { onSelectCorridorOption(corridor, opt) }
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = opt.shortName,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isSel) Gta6Colors.VicePinkBright else Gta6Colors.TextPrimary
+                                )
+                            }
+                        }
                     }
                 }
-                item {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Gta6Colors.HudBgElevated)
-                            .border(1.dp, Gta6Colors.HudBorder, RoundedCornerShape(8.dp))
-                            .clickable { onOpenTunnelPicker() }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "全部隧道...",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Gta6Colors.TextSecondary
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Gta6Colors.HudBgElevated)
+                        .border(1.dp, Gta6Colors.HudBorder, RoundedCornerShape(8.dp))
+                        .clickable { onOpenTunnelPicker() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "全部 5 組隧道 / 替代路設定...",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Gta6Colors.TextSecondary
+                    )
                 }
             }
         }

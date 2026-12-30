@@ -42,6 +42,7 @@ import com.vicenav.gta6.data.LaneSlot
 import com.vicenav.gta6.data.NavigationRoute
 import com.vicenav.gta6.data.RoadHazard
 import com.vicenav.gta6.data.TrafficSpeedLevel
+import com.vicenav.gta6.data.TunnelCorridor
 import com.vicenav.gta6.ui.icons.Gta6CloseGlyph
 import com.vicenav.gta6.ui.icons.Gta6ManeuverIcon
 import com.vicenav.gta6.ui.icons.Gta6TrafficLightGlyph
@@ -341,7 +342,7 @@ fun Gta6BottomDriveHud(
     headingUpEnabled: Boolean,
     voiceEnabled: Boolean,
     isFullRouteOverview: Boolean,
-    selectedTunnel: HkTunnelOption?,
+    selectedByCorridor: Map<TunnelCorridor, HkTunnelOption>,
     hasNearbyCctv: Boolean,
     isSimulating: Boolean,
     pursuitFxEnabled: Boolean,
@@ -392,9 +393,16 @@ fun Gta6BottomDriveHud(
                 activeColor = Gta6Colors.PursuitRed,
                 onClick = onOpenReportHazard
             )
+            val pickedList = TunnelCorridor.values().mapNotNull { selectedByCorridor[it] }
+            val tunnelLabel = when (pickedList.size) {
+                0 -> "揀選隧道"
+                1 -> "經:${pickedList[0].shortName}"
+                2 -> "經:${pickedList[0].shortName}+${pickedList[1].shortName}"
+                else -> "指定:${pickedList.size}段"
+            }
             HudControlPill(
-                label = selectedTunnel?.let { "隧道:${it.shortName}" } ?: "揀選隧道",
-                active = selectedTunnel != null,
+                label = tunnelLabel,
+                active = pickedList.isNotEmpty(),
                 activeColor = Gta6Colors.SpecialGold,
                 onClick = onOpenTunnelPicker
             )
@@ -508,7 +516,9 @@ fun Gta6BottomDriveHud(
             Text(
                 text = buildString {
                     append("DEST // ${route.destinationName.uppercase()}")
-                    if (route.viaTunnel != null) append("  ·  經 ${route.viaTunnel.shortName}")
+                    if (route.viaTunnels.isNotEmpty()) {
+                        append("  ·  經 ${route.viaTunnels.joinToString("→") { it.shortName }}")
+                    }
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = Gta6Colors.TextSecondary,

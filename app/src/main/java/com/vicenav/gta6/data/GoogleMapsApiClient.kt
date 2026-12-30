@@ -33,9 +33,17 @@ class GoogleMapsApiClient(private val apiKey: String) {
             !apiKey.contains("YOUR_GOOGLE_MAPS_API_KEY", ignoreCase = true)
     }
 
+    private data class RouteValidationResult(
+        val isValid: Boolean,
+        val failingOptions: Set<HkTunnelOption> = emptySet(),
+        val reason: String? = null
+    )
+
     /**
      * Routes API (New): POST https://routes.googleapis.com/directions/v2:computeRoutes
-     * Supports optional HK Tunnel via-waypoint AND TRAFFIC_ON_POLYLINE speedReadingIntervals!
+     * Supports multi-corridor HK Tunnel/Road via-waypoints (ordered origin -> destination),
+     * automatic anti-double-harbour Kowloon bridge anchoring, post-route self-validation,
+     * conflict pruning, and safe auto-fastest fallback!
      */
     suspend fun fetchDirections(
         origin: LatLng,
@@ -43,13 +51,352 @@ class GoogleMapsApiClient(private val apiKey: String) {
         destinationName: String,
         settings: UserSettings,
         travelModeOverride: TravelMode? = null,
-        viaTunnel: HkTunnelOption? = null
+        viaTunnels: List<HkTunnelOption> = emptyList()
     ): Result<NavigationRoute> = withContext(Dispatchers.IO) {
         if (!isApiKeyValid()) {
             return@withContext Result.failure(IllegalStateException("請先喺 local.properties 填入有效嘅 Google Maps API Key"))
         }
         try {
             val mode = travelModeOverride ?: settings.travelMode
+            if (mode == TravelMode.WALK || viaTunnels.isEmpty()) {
+                return@withContext executeRoutesRequest(
+                    origin = origin,
+                    destination = destination,
+                    destinationName = destinationName,
+                    settings = settings,
+                    mode = mode,
+                    orderedVias = emptyList(),
+                    ignoredVias = emptyList(),
+                    warningMessage = null,
+                    addWbKowloonBridge = false
+                )
+            }
+
+            // 1. Deduplicate per corridor & pre-filter obviously impossible harbour selection on same-side trips
+            val needHarbour = isHkIsland(origin) != isHkIsland(destination)
+            val preIgnored = mutableListOf<HkTunnelOption>()
+            val candidateVias = viaTunnels
+                .distinctBy { it.corridor }
+                .filter { opt ->
+                    if (opt.corridor == TunnelCorridor.HARBOUR && !needHarbour) {
+                        preIgnored.add(opt)
+                        false
+                    } else {
+                        true
+                    }
+                }
+
+            if (candidateVias.isEmpty()) {
+                val warn = if (preIgnored.isNotEmpty()) {
+                    "是次行程無須過海，已忽略「${preIgnored.joinToString("、") { it.shortName }}」並採用最快路線"
+                } else null
+                return@withContext executeRoutesRequest(
+                    origin = origin,
+                    destination = destination,
+                    destinationName = destinationName,
+                    settings = settings,
+                    mode = mode,
+                    orderedVias = emptyList(),
+                    ignoredVias = preIgnored,
+                    warningMessage = warn,
+                    addWbKowloonBridge = false
+                )
+            }
+
+            // 2. Order candidates geographically along origin -> destination (auto-reverses on return trips!)
+            val ordered = orderViaTunnels(origin, destination, candidateVias)
+
+            // 3. Request route & run strict post-route self-validation
+            val primaryRes = executeRoutesRequest(
+                origin = origin,
+                destination = destination,
+                destinationName = destinationName,
+                settings = settings,
+                mode = mode,
+                orderedVias = ordered,
+                ignoredVias = preIgnored,
+                warningMessage = if (preIgnored.isNotEmpty()) {
+                    "已忽略唔適用路段：${preIgnored.joinToString("、") { it.shortName }}"
+                } else null,
+                addWbKowloonBridge = false
+            )
+            if (primaryRes.isSuccess) {
+                val route = primaryRes.getOrThrow()
+                val check = validateRoute(origin, destination, ordered, route)
+                if (check.isValid) {
+                    return@withContext Result.success(route)
+                }
+
+                // 3b. If TKO_LAM_TIN WB -> CROSS_HARBOUR/WESTERN_HARBOUR SB caused double harbour, retry with WB Kwun Tong Bypass anchor
+                val hasTkoLtAndWestOrCht = ordered.any { it == HkTunnelOption.TKO_LAM_TIN } &&
+                    ordered.any { it == HkTunnelOption.CROSS_HARBOUR || it == HkTunnelOption.WESTERN_HARBOUR }
+                if (hasTkoLtAndWestOrCht && !isHkIsland(origin) && isHkIsland(destination)) {
+                    val wbRetry = executeRoutesRequest(
+                        origin = origin,
+                        destination = destination,
+                        destinationName = destinationName,
+                        settings = settings,
+                        mode = mode,
+                        orderedVias = ordered,
+                        ignoredVias = preIgnored,
+                        warningMessage = route.routeWarningMessage,
+                        addWbKowloonBridge = true
+                    )
+                    if (wbRetry.isSuccess) {
+                        val retryRoute = wbRetry.getOrThrow()
+                        if (validateRoute(origin, destination, ordered, retryRoute).isValid) {
+                            return@withContext Result.success(retryRoute)
+                        }
+                    }
+                }
+
+                // 4. Conflict pruning: if multiple vias selected, drop conflicting/non-suggested option(s) cleanly
+                if (ordered.size > 1) {
+                    val suggestedCorridors = RoadIntelligenceClient.detectSuggestedTunnels(origin, destination)
+                        .map { it.corridor }.toSet()
+                    val dropOrder = ordered.sortedWith(
+                        compareByDescending<HkTunnelOption> { it in check.failingOptions }
+                            .thenByDescending { it.corridor !in suggestedCorridors }
+                    )
+                    for (dropOpt in dropOrder) {
+                        val subset = ordered.filterNot { it == dropOpt }
+                        val allIgnored = preIgnored + dropOpt
+                        val warn = "「${allIgnored.joinToString("、") { it.shortName }}」與其他路段無法順行，已略過並套用其餘指定路段"
+                        val subRes = executeRoutesRequest(
+                            origin = origin,
+                            destination = destination,
+                            destinationName = destinationName,
+                            settings = settings,
+                            mode = mode,
+                            orderedVias = subset,
+                            ignoredVias = allIgnored,
+                            warningMessage = warn,
+                            addWbKowloonBridge = false
+                        )
+                        if (subRes.isSuccess) {
+                            val subRoute = subRes.getOrThrow()
+                            if (validateRoute(origin, destination, subset, subRoute).isValid) {
+                                return@withContext Result.success(subRoute)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Ultimate safety net: NEVER output a double-harbour or looping route -> fall back to auto-fastest!
+            val allDropped = (preIgnored + ordered).distinct()
+            val fallbackWarn = "指定組合（${allDropped.joinToString("＋") { it.shortName }}）無法單向順行（避免兜圈／重複過海），已自動切換為最快路線"
+            executeRoutesRequest(
+                origin = origin,
+                destination = destination,
+                destinationName = destinationName,
+                settings = settings,
+                mode = mode,
+                orderedVias = emptyList(),
+                ignoredVias = allDropped,
+                warningMessage = fallbackWarn,
+                addWbKowloonBridge = false
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun isHkIsland(pt: LatLng): Boolean =
+        pt.latitude < 22.292 && pt.longitude in 114.11..114.27
+
+    private fun orderViaTunnels(
+        origin: LatLng,
+        destination: LatLng,
+        vias: List<HkTunnelOption>
+    ): List<HkTunnelOption> {
+        if (vias.size <= 1) return vias
+        val cosLat = cos(Math.toRadians((origin.latitude + destination.latitude) * 0.5))
+        val dx = (destination.longitude - origin.longitude) * cosLat
+        val dy = destination.latitude - origin.latitude
+        val lenSq = dx * dx + dy * dy
+        return vias.sortedBy { opt ->
+            val p = opt.midPoint()
+            if (lenSq < 1e-12) {
+                distanceMeters(origin, p)
+            } else {
+                ((p.longitude - origin.longitude) * cosLat * dx + (p.latitude - origin.latitude) * dy) / lenSq
+            }
+        }
+    }
+
+    private fun buildIntermediates(
+        origin: LatLng,
+        destination: LatLng,
+        orderedVias: List<HkTunnelOption>,
+        addWbKowloonBridge: Boolean
+    ): JSONArray {
+        val arr = JSONArray()
+        val needHarbour = isHkIsland(origin) != isHkIsland(destination)
+        val originOnIsland = isHkIsland(origin)
+
+        fun appendVia(pt: LatLng, heading: Int) {
+            arr.put(JSONObject().apply {
+                put("via", true)
+                put("location", JSONObject().apply {
+                    put("latLng", JSONObject().apply {
+                        put("latitude", pt.latitude)
+                        put("longitude", pt.longitude)
+                    })
+                    put("heading", heading)
+                })
+            })
+        }
+
+        orderedVias.forEachIndexed { idx, opt ->
+            val prevOpt = if (idx > 0) orderedVias[idx - 1] else null
+            val prevPt = prevOpt?.midPoint() ?: origin
+            val nextPt = if (idx < orderedVias.lastIndex) orderedVias[idx + 1].midPoint() else destination
+
+            // Anti-double-harbour Kowloon bridge:
+            // When going HK Island -> CHT/WHC (NB) -> TKO-Lam Tin (EB), anchor Kwun Tong Bypass EB
+            // so Google Routes stays on Kowloon side instead of looping back via CHT SB + IEC + EHC NB!
+            if (originOnIsland &&
+                opt == HkTunnelOption.TKO_LAM_TIN &&
+                (prevOpt == HkTunnelOption.CROSS_HARBOUR || prevOpt == HkTunnelOption.WESTERN_HARBOUR)
+            ) {
+                appendVia(LatLng(22.31305, 114.21560), 125)
+            }
+            if (addWbKowloonBridge &&
+                !originOnIsland &&
+                (opt == HkTunnelOption.CROSS_HARBOUR || opt == HkTunnelOption.WESTERN_HARBOUR) &&
+                prevOpt == HkTunnelOption.TKO_LAM_TIN
+            ) {
+                appendVia(LatLng(22.31325, 114.21540), 305)
+            }
+
+            val (tubePt, tunnelHeading) = if (opt.corridor == TunnelCorridor.HARBOUR && needHarbour) {
+                // Harbour crossing direction is strictly determined by origin -> destination side
+                opt.resolveTube(origin, destination)
+            } else {
+                opt.resolveTube(prevPt, nextPt)
+            }
+            appendVia(tubePt, tunnelHeading)
+        }
+        return arr
+    }
+
+    private fun countTunnelVisits(
+        pts: List<LatLng>,
+        option: HkTunnelOption,
+        enterMeters: Double = 220.0,
+        exitMeters: Double = 520.0
+    ): List<Int> {
+        val visits = mutableListOf<Int>()
+        var inside = false
+        for (i in pts.indices) {
+            val pt = pts[i]
+            val d = minOf(
+                distanceMeters(pt, option.viaPoint),
+                distanceMeters(pt, option.viaPointReverse)
+            )
+            if (!inside && d <= enterMeters) {
+                inside = true
+                visits.add(i)
+            } else if (inside && d >= exitMeters) {
+                inside = false
+            }
+        }
+        return visits
+    }
+
+    private fun validateRoute(
+        origin: LatLng,
+        destination: LatLng,
+        orderedVias: List<HkTunnelOption>,
+        route: NavigationRoute
+    ): RouteValidationResult {
+        val pts = route.polylinePoints
+        if (pts.size < 2) return RouteValidationResult(false, orderedVias.toSet(), "空路線")
+
+        val visitsByOption = HkTunnelOption.values().associateWith { countTunnelVisits(pts, it) }
+        val failing = mutableSetOf<HkTunnelOption>()
+
+        // 1. Harbour crossing count check (must be exactly 1 if crossing harbour, 0 if same side!)
+        val needHarbour = isHkIsland(origin) != isHkIsland(destination)
+        val harbourOptions = listOf(
+            HkTunnelOption.CROSS_HARBOUR,
+            HkTunnelOption.EASTERN_HARBOUR,
+            HkTunnelOption.WESTERN_HARBOUR
+        )
+        val harbourVisits = harbourOptions.flatMap { h ->
+            (visitsByOption[h] ?: emptyList()).map { idx -> idx to h }
+        }.sortedBy { it.first }
+
+        if (needHarbour) {
+            if (harbourVisits.size != 1) {
+                orderedVias.filter { it.corridor == TunnelCorridor.HARBOUR || it.corridor == TunnelCorridor.TKO_EXIT }
+                    .forEach { failing.add(it) }
+                return RouteValidationResult(false, failing, "過海次數異常(${harbourVisits.size}次)")
+            }
+            val selectedHarbour = orderedVias.firstOrNull { it.corridor == TunnelCorridor.HARBOUR }
+            if (selectedHarbour != null && harbourVisits.first().second != selectedHarbour) {
+                failing.add(selectedHarbour)
+                return RouteValidationResult(false, failing, "未經指定過海隧道")
+            }
+        } else if (harbourVisits.isNotEmpty()) {
+            orderedVias.filter { it.corridor == TunnelCorridor.HARBOUR }.forEach { failing.add(it) }
+            return RouteValidationResult(false, failing, "無須過海卻誤過海")
+        }
+
+        // 2. Every selected via must be visited EXACTLY once and in strictly increasing polyline order
+        var prevIdx = -1
+        for (via in orderedVias) {
+            val vList = visitsByOption[via] ?: emptyList()
+            if (vList.size != 1) {
+                failing.add(via)
+                return RouteValidationResult(false, failing, "${via.shortName}經過次數=${vList.size}")
+            }
+            val firstIdx = vList.first()
+            if (firstIdx <= prevIdx) {
+                failing.add(via)
+                return RouteValidationResult(false, failing, "經過次序錯亂")
+            }
+            prevIdx = firstIdx
+        }
+
+        // 3. No double-tunnel loop within TKO_EXIT / HK_SOUTH / TAI_LAM, and no tunnel visited twice
+        val tkoVisits = (visitsByOption[HkTunnelOption.TKO_TUNNEL]?.size ?: 0) +
+            (visitsByOption[HkTunnelOption.TKO_LAM_TIN]?.size ?: 0)
+        if (tkoVisits > 1) {
+            orderedVias.filter { it.corridor == TunnelCorridor.TKO_EXIT }.forEach { failing.add(it) }
+            return RouteValidationResult(false, failing, "將軍澳路段重複經過")
+        }
+
+        val southVisits = (visitsByOption[HkTunnelOption.ABERDEEN]?.size ?: 0) +
+            (visitsByOption[HkTunnelOption.POK_FU_LAM_ROAD]?.size ?: 0)
+        if (southVisits > 1) {
+            orderedVias.filter { it.corridor == TunnelCorridor.HK_SOUTH }.forEach { failing.add(it) }
+            return RouteValidationResult(false, failing, "港島南路段重複經過")
+        }
+
+        for ((opt, vList) in visitsByOption) {
+            if (vList.size > 1) {
+                failing.add(opt)
+                return RouteValidationResult(false, failing, "${opt.shortName}重複經過")
+            }
+        }
+
+        return RouteValidationResult(true)
+    }
+
+    private fun executeRoutesRequest(
+        origin: LatLng,
+        destination: LatLng,
+        destinationName: String,
+        settings: UserSettings,
+        mode: TravelMode,
+        orderedVias: List<HkTunnelOption>,
+        ignoredVias: List<HkTunnelOption>,
+        warningMessage: String?,
+        addWbKowloonBridge: Boolean
+    ): Result<NavigationRoute> {
+        return try {
             val languageCode = if (settings.voiceLanguage == VoiceLanguage.ENGLISH) "en" else "zh-HK"
 
             val body = JSONObject().apply {
@@ -69,20 +416,8 @@ class GoogleMapsApiClient(private val apiKey: String) {
                         })
                     })
                 })
-                if (viaTunnel != null && mode != TravelMode.WALK) {
-                    val (tubePt, tunnelHeading) = viaTunnel.resolveTube(origin, destination)
-                    put("intermediates", JSONArray().apply {
-                        put(JSONObject().apply {
-                            put("via", true)
-                            put("location", JSONObject().apply {
-                                put("latLng", JSONObject().apply {
-                                    put("latitude", tubePt.latitude)
-                                    put("longitude", tubePt.longitude)
-                                })
-                                put("heading", tunnelHeading)
-                            })
-                        })
-                    })
+                if (orderedVias.isNotEmpty() && mode != TravelMode.WALK) {
+                    put("intermediates", buildIntermediates(origin, destination, orderedVias, addWbKowloonBridge))
                 }
                 put("travelMode", mode.apiValue)
                 if (mode != TravelMode.WALK) {
@@ -91,8 +426,8 @@ class GoogleMapsApiClient(private val apiKey: String) {
                         put("TRAFFIC_ON_POLYLINE")
                     })
                     put("routeModifiers", JSONObject().apply {
-                        // When user explicitly chooses a tunnel, do not block toll tunnels!
-                        put("avoidTolls", if (viaTunnel != null) false else settings.avoidTolls)
+                        // When user explicitly chooses tunnel(s), do not block toll tunnels!
+                        put("avoidTolls", if (orderedVias.isNotEmpty()) false else settings.avoidTolls)
                         put("avoidHighways", settings.avoidHighways)
                         put("avoidFerries", settings.avoidFerries)
                     })
@@ -128,12 +463,12 @@ class GoogleMapsApiClient(private val apiKey: String) {
 
             if (json.has("error")) {
                 val errMsg = json.getJSONObject("error").optString("message", "Routes API Error")
-                return@withContext Result.failure(RuntimeException("Routes API: $errMsg"))
+                return Result.failure(RuntimeException("Routes API: $errMsg"))
             }
 
             val routesArr = json.optJSONArray("routes")
             if (routesArr == null || routesArr.length() == 0) {
-                return@withContext Result.failure(RuntimeException("Routes API 搵唔到可行路線"))
+                return Result.failure(RuntimeException("Routes API 搵唔到可行路線"))
             }
 
             val routeObj = routesArr.getJSONObject(0)
@@ -239,17 +574,20 @@ class GoogleMapsApiClient(private val apiKey: String) {
                 else -> listOf(origin, destination)
             }
 
+            val viaLabel = orderedVias.takeIf { it.isNotEmpty() }?.joinToString(" → ") { it.shortName }
             Result.success(
                 NavigationRoute(
                     destinationName = destinationName,
                     destinationPosition = destination,
                     travelMode = mode,
-                    viaTunnel = viaTunnel,
+                    viaTunnels = orderedVias,
+                    ignoredViaTunnels = ignoredVias,
+                    routeWarningMessage = warningMessage,
                     totalDistanceText = formatDistanceGta6(totalDistMeters, settings.distanceUnit),
                     totalDistanceMeters = totalDistMeters,
                     totalDurationText = formatDurationGta6(totalDurSeconds),
                     totalDurationSeconds = totalDurSeconds,
-                    summaryRoad = (viaTunnel?.shortName?.let { "$it · $summary" } ?: summary).uppercase(),
+                    summaryRoad = (viaLabel?.let { "$it · $summary" } ?: summary).uppercase(),
                     polylinePoints = finalPoints,
                     trafficSegments = trafficSegments,
                     steps = steps

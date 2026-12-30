@@ -31,6 +31,7 @@ import com.vicenav.gta6.data.StreetViewTarget
 import com.vicenav.gta6.data.TrafficSignalPoint
 import com.vicenav.gta6.data.TrafficSpeedLevel
 import com.vicenav.gta6.data.TravelMode
+import com.vicenav.gta6.data.TunnelCorridor
 import com.vicenav.gta6.data.UserSettings
 import kotlin.math.cos
 import kotlin.math.sin
@@ -479,7 +480,7 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
                             selectedBlip = displayBlip,
                             selectedPlaceDetail = detail,
                             suggestedTunnels = suggested,
-                            selectedTunnel = null,
+                            selectedByCorridor = emptyMap(),
                             isLoadingPlaceDetail = false
                         )
                     }
@@ -523,7 +524,7 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
                 selectedBlip = wp,
                 selectedPlaceDetail = null,
                 suggestedTunnels = suggested,
-                selectedTunnel = null,
+                selectedByCorridor = emptyMap(),
                 isLoadingPlaceDetail = true,
                 isIndexOpen = false
             )
@@ -566,7 +567,7 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
                 selectedBlip = blip,
                 selectedPlaceDetail = null,
                 suggestedTunnels = suggested,
-                selectedTunnel = null,
+                selectedByCorridor = emptyMap(),
                 isIndexOpen = false,
                 isLoadingPlaceDetail = blip.placeId != null
             )
@@ -742,8 +743,22 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
         showBanner("已取消收藏「${blip.title}」")
     }
 
-    fun selectTunnel(tunnel: HkTunnelOption?) {
-        _uiState.update { it.copy(selectedTunnel = tunnel) }
+    fun selectCorridorOption(corridor: TunnelCorridor, option: HkTunnelOption?) {
+        val nextMap = _uiState.value.selectedByCorridor.toMutableMap()
+        if (option == null) {
+            nextMap.remove(corridor)
+        } else {
+            nextMap[corridor] = option
+        }
+        applyCorridorSelections(nextMap)
+    }
+
+    fun clearAllTunnelSelections() {
+        applyCorridorSelections(emptyMap())
+    }
+
+    fun applyCorridorSelections(selections: Map<TunnelCorridor, HkTunnelOption>) {
+        _uiState.update { it.copy(selectedByCorridor = selections) }
         val active = _uiState.value.activeRoute
         if (active != null) {
             val destBlip = Gta6Blip(
@@ -753,8 +768,13 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
                 position = active.destinationPosition,
                 type = Gta6BlipType.CUSTOM_WAYPOINT
             )
-            computeRouteInternal(destBlip, active.travelMode, tunnel, previewOnly = _uiState.value.isRoutePreviewMode)
-            showBanner(tunnel?.let { "已切換路線經「${it.shortName}」" } ?: "已切換至自動最快路線")
+            computeRouteInternal(destBlip, active.travelMode, selections, previewOnly = _uiState.value.isRoutePreviewMode)
+            if (selections.isEmpty()) {
+                showBanner("已切換至自動最快路線")
+            } else {
+                val summary = selections.values.joinToString("＋") { it.shortName }
+                showBanner("已套用指定路段：$summary")
+            }
         }
     }
 
@@ -795,17 +815,17 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
     fun previewRoute(
         destinationBlip: Gta6Blip,
         travelMode: TravelMode = _uiState.value.settings.travelMode,
-        tunnelOverride: HkTunnelOption? = _uiState.value.selectedTunnel
+        corridorSelections: Map<TunnelCorridor, HkTunnelOption> = _uiState.value.selectedByCorridor
     ) {
-        computeRouteInternal(destinationBlip, travelMode, tunnelOverride, previewOnly = true)
+        computeRouteInternal(destinationBlip, travelMode, corridorSelections, previewOnly = true)
     }
 
     fun startGpsRoute(
         destinationBlip: Gta6Blip,
         travelMode: TravelMode = _uiState.value.settings.travelMode,
-        tunnelOverride: HkTunnelOption? = _uiState.value.selectedTunnel
+        corridorSelections: Map<TunnelCorridor, HkTunnelOption> = _uiState.value.selectedByCorridor
     ) {
-        computeRouteInternal(destinationBlip, travelMode, tunnelOverride, previewOnly = false)
+        computeRouteInternal(destinationBlip, travelMode, corridorSelections, previewOnly = false)
     }
 
     fun startNavigationFromPreview() {
@@ -841,7 +861,7 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
     private fun computeRouteInternal(
         destinationBlip: Gta6Blip,
         travelMode: TravelMode,
-        tunnelOverride: HkTunnelOption?,
+        corridorSelections: Map<TunnelCorridor, HkTunnelOption>,
         previewOnly: Boolean
     ) {
         stopSimulation()
@@ -856,10 +876,11 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
                 destinationName = destinationBlip.title,
                 settings = state.settings,
                 travelModeOverride = travelMode,
-                viaTunnel = if (travelMode == TravelMode.WALK) null else tunnelOverride
+                viaTunnels = if (travelMode == TravelMode.WALK) emptyList() else corridorSelections.values.toList()
             )
             result.onSuccess { route ->
                 val firstStep = route.steps.firstOrNull()
+                val effectiveMap = route.viaTunnels.associateBy { it.corridor }
                 // Auto-create real TRAFFIC_JAM proximity hazards from Google Routes API speedReadingIntervals
                 val autoJamHazards = route.trafficSegments
                     .filter { it.level == TrafficSpeedLevel.TRAFFIC_JAM }
@@ -878,7 +899,7 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
                     val userHazards = cur.roadHazards.filter { !it.isAutoFromTraffic }
                     cur.copy(
                         activeRoute = route,
-                        selectedTunnel = route.viaTunnel,
+                        selectedByCorridor = effectiveMap,
                         isRoutePreviewMode = previewOnly,
                         isFullRouteOverview = previewOnly,
                         roadHazards = userHazards + autoJamHazards,
@@ -899,6 +920,7 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
                         isRouting = false
                     )
                 }
+                route.routeWarningMessage?.let { showBanner(it) }
                 if (!previewOnly && firstStep != null) {
                     voiceEngine.reset()
                     voiceEngine.speakTurn(firstStep, firstStep.distanceMeters, _uiState.value.settings)
@@ -1038,7 +1060,7 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
                 activeRoute = null,
                 isRoutePreviewMode = false,
                 isFullRouteOverview = false,
-                selectedTunnel = null,
+                selectedByCorridor = emptyMap(),
                 roadHazards = it.roadHazards.filter { h -> !h.isAutoFromTraffic },
                 routeTrafficLights = emptyList(),
                 nextTrafficLightDistanceMeters = null,
@@ -1186,9 +1208,15 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
                     lastRerouteTimeMs = nowMs
                     voiceEngine.speakRerouting(state.settings)
                     showBanner("已偏離航道 · 自動重新規劃路線中...")
-                    val keepTunnel = route.viaTunnel?.takeIf {
-                        GoogleMapsApiClient.distanceMeters(currentPos, it.viaPoint) > 420.0
-                    }
+                    val remainingTunnels = route.viaTunnels
+                        .filter { opt ->
+                            val mid = opt.midPoint()
+                            val nearIdx = route.polylinePoints.indices.minByOrNull { i ->
+                                GoogleMapsApiClient.distanceMeters(route.polylinePoints[i], mid)
+                            } ?: 0
+                            nearIdx > closestPolyIdx && GoogleMapsApiClient.distanceMeters(currentPos, mid) > 420.0
+                        }
+                        .associateBy { it.corridor }
                     val destBlip = Gta6Blip(
                         id = "reroute_dest",
                         title = route.destinationName,
@@ -1196,7 +1224,7 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
                         position = route.destinationPosition,
                         type = Gta6BlipType.CUSTOM_WAYPOINT
                     )
-                    computeRouteInternal(destBlip, route.travelMode, keepTunnel, previewOnly = false)
+                    computeRouteInternal(destBlip, route.travelMode, remainingTunnels, previewOnly = false)
                     return
                 }
             } else {
@@ -1273,7 +1301,7 @@ class Gta6MapViewModel(application: Application) : AndroidViewModel(application)
                 position = active.destinationPosition,
                 type = Gta6BlipType.CUSTOM_WAYPOINT
             )
-            computeRouteInternal(destBlip, newSettings.travelMode, _uiState.value.selectedTunnel, previewOnly = _uiState.value.isRoutePreviewMode)
+            computeRouteInternal(destBlip, newSettings.travelMode, _uiState.value.selectedByCorridor, previewOnly = _uiState.value.isRoutePreviewMode)
         }
     }
 
