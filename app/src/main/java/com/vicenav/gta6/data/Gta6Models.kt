@@ -145,7 +145,7 @@ enum class TunnelCorridor(val labelZh: String, val shortLabelZh: String) {
     HARBOUR("過海三隧", "過海"),
     HK_SOUTH("港島南", "港島南"),
     KOWLOON_NT("九龍 ↔ 新界", "九龍新界"),
-    TAI_LAM("大欖隧道", "大欖")
+    YUEN_LONG("元朗方向", "元朗方向")
 }
 
 enum class HkTunnelOption(
@@ -160,6 +160,7 @@ enum class HkTunnelOption(
     // Exact Google road-graph dual-tube / dual-carriageway coordinates: viaPoint = SB (or EB), viaPointReverse = NB (or WB)
     TKO_TUNNEL("將軍澳", "將軍澳隧道", TunnelCorridor.TKO_EXIT, LatLng(22.32040, 114.24807), LatLng(22.32003, 114.24797), true, 105),
     TKO_LAM_TIN("將藍", "將軍澳－藍田隧道", TunnelCorridor.TKO_EXIT, LatLng(22.30170, 114.24650), LatLng(22.30163, 114.24625), true, 115),
+    SAU_MAU_PING_HILL("秀茂坪山路", "秀茂坪山路 (寶琳路/秀茂坪道)", TunnelCorridor.TKO_EXIT, LatLng(22.31853, 114.23707), LatLng(22.31842, 114.23699), true, 98),
     CROSS_HARBOUR("紅隧", "紅磡海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29480, 114.18190), LatLng(22.29480, 114.18110), false, 175),
     EASTERN_HARBOUR("東隧", "東區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29615, 114.22487), LatLng(22.29556, 114.22348), false, 190),
     WESTERN_HARBOUR("西隧", "西區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29567, 114.15172), LatLng(22.29686, 114.15264), false, 195),
@@ -169,7 +170,8 @@ enum class HkTunnelOption(
     TATES_CAIRN("大老山", "大老山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.36188, 114.21143), LatLng(22.36184, 114.21103), false, 170),
     EAGLES_NEST("尖山/青沙", "尖山隧道 (青沙公路)", TunnelCorridor.KOWLOON_NT, LatLng(22.35640, 114.15893), LatLng(22.35640, 114.15893), false, 200),
     SHING_MUN("城門", "城門隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.37691, 114.15211), LatLng(22.37657, 114.15203), true, 90),
-    TAI_LAM("大欖", "大欖隧道", TunnelCorridor.TAI_LAM, LatLng(22.40419, 114.06008), LatLng(22.40398, 114.05965), false, 190);
+    TAI_LAM("大欖", "大欖隧道", TunnelCorridor.YUEN_LONG, LatLng(22.40419, 114.06008), LatLng(22.40398, 114.05965), false, 190),
+    TUEN_MUN_ROAD("屯門公路", "屯門公路 (屯公 / 經深井)", TunnelCorridor.YUEN_LONG, LatLng(22.36700, 114.05503), LatLng(22.36706, 114.05667), true, 87);
 
     fun midPoint(): LatLng = LatLng(
         (viaPoint.latitude + viaPointReverse.latitude) * 0.5,

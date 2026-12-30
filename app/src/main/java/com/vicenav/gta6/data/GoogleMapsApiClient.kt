@@ -284,17 +284,24 @@ class GoogleMapsApiClient(private val apiKey: String) {
     private fun countTunnelVisits(
         pts: List<LatLng>,
         option: HkTunnelOption,
-        enterMeters: Double = 220.0,
-        exitMeters: Double = 520.0
+        enterMeters: Double = 180.0,
+        exitMeters: Double = 480.0
     ): List<Int> {
         val visits = mutableListOf<Int>()
         var inside = false
+        // TKO_TUNNEL runs directly underground beneath Po Lam Road; use its exclusive west-portal road coordinate
+        // (292m away from Po Lam Road) so Sau Mau Ping hill traffic never false-triggers TKO_TUNNEL!
+        val exclusiveDetectPt = if (option == HkTunnelOption.TKO_TUNNEL) LatLng(22.31676, 114.24218) else null
         for (i in pts.indices) {
             val pt = pts[i]
-            val d = minOf(
-                distanceMeters(pt, option.viaPoint),
-                distanceMeters(pt, option.viaPointReverse)
-            )
+            val d = if (exclusiveDetectPt != null) {
+                distanceMeters(pt, exclusiveDetectPt)
+            } else {
+                minOf(
+                    distanceMeters(pt, option.viaPoint),
+                    distanceMeters(pt, option.viaPointReverse)
+                )
+            }
             if (!inside && d <= enterMeters) {
                 inside = true
                 visits.add(i)
@@ -360,9 +367,10 @@ class GoogleMapsApiClient(private val apiKey: String) {
             prevIdx = firstIdx
         }
 
-        // 3. No double-tunnel loop within TKO_EXIT / HK_SOUTH / TAI_LAM, and no tunnel visited twice
+        // 3. No double-tunnel/road loop within TKO_EXIT / HK_SOUTH / YUEN_LONG, and no option visited twice
         val tkoVisits = (visitsByOption[HkTunnelOption.TKO_TUNNEL]?.size ?: 0) +
-            (visitsByOption[HkTunnelOption.TKO_LAM_TIN]?.size ?: 0)
+            (visitsByOption[HkTunnelOption.TKO_LAM_TIN]?.size ?: 0) +
+            (visitsByOption[HkTunnelOption.SAU_MAU_PING_HILL]?.size ?: 0)
         if (tkoVisits > 1) {
             orderedVias.filter { it.corridor == TunnelCorridor.TKO_EXIT }.forEach { failing.add(it) }
             return RouteValidationResult(false, failing, "將軍澳路段重複經過")
@@ -373,6 +381,13 @@ class GoogleMapsApiClient(private val apiKey: String) {
         if (southVisits > 1) {
             orderedVias.filter { it.corridor == TunnelCorridor.HK_SOUTH }.forEach { failing.add(it) }
             return RouteValidationResult(false, failing, "港島南路段重複經過")
+        }
+
+        val yuenLongVisits = (visitsByOption[HkTunnelOption.TAI_LAM]?.size ?: 0) +
+            (visitsByOption[HkTunnelOption.TUEN_MUN_ROAD]?.size ?: 0)
+        if (yuenLongVisits > 1) {
+            orderedVias.filter { it.corridor == TunnelCorridor.YUEN_LONG }.forEach { failing.add(it) }
+            return RouteValidationResult(false, failing, "元朗方向路段重複經過")
         }
 
         for ((opt, vList) in visitsByOption) {

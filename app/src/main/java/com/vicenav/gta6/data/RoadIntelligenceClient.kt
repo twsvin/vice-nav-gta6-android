@@ -299,6 +299,7 @@ class RoadIntelligenceClient {
             if (oneInTko) {
                 suggestions.add(HkTunnelOption.TKO_TUNNEL)
                 suggestions.add(HkTunnelOption.TKO_LAM_TIN)
+                suggestions.add(HkTunnelOption.SAU_MAU_PING_HILL)
             }
 
             // 2. Cross-Harbour check (rough Victoria Harbour line ~ lat 22.292)
@@ -328,11 +329,12 @@ class RoadIntelligenceClient {
                 suggestions.add(HkTunnelOption.SHING_MUN)
             }
 
-            // 5. Yuen Long / Tuen Mun / NW NT (Tai Lam Tunnel)
-            val oneInNwNt = (origin.latitude > 22.41 && origin.longitude < 114.10) !=
-                (destination.latitude > 22.41 && destination.longitude < 114.10)
+            // 5. Yuen Long / Tuen Mun / NW NT (Tai Lam Tunnel / Tuen Mun Road)
+            val oneInNwNt = (origin.latitude > 22.385 && origin.longitude < 114.07) !=
+                (destination.latitude > 22.385 && destination.longitude < 114.07)
             if (oneInNwNt) {
                 suggestions.add(HkTunnelOption.TAI_LAM)
+                suggestions.add(HkTunnelOption.TUEN_MUN_ROAD)
             }
 
             return suggestions.toList()
