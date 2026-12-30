@@ -151,27 +151,28 @@ enum class HkTunnelOption(
     val fullName: String,
     val corridor: TunnelCorridor,
     val viaPoint: LatLng,
+    val viaPointReverse: LatLng,
+    val isEastWest: Boolean,
     val axisHeadingDeg: Int
 ) {
-    CROSS_HARBOUR("紅隧", "紅磡海底隧道", TunnelCorridor.HARBOUR, LatLng(22.2948, 114.1818), 175),
-    WESTERN_HARBOUR("西隧", "西區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.2962, 114.1502), 195),
-    EASTERN_HARBOUR("東隧", "東區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.2966, 114.2228), 190),
-    LION_ROCK("獅隧", "獅子山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.3563, 114.1757), 195),
-    TATES_CAIRN("大老山", "大老山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.3627, 114.2122), 170),
-    EAGLES_NEST("尖山/青沙", "尖山隧道 (青沙公路)", TunnelCorridor.KOWLOON_NT, LatLng(22.3561, 114.1558), 200),
-    SHING_MUN("城門", "城門隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.3755, 114.1518), 90),
-    TKO_TUNNEL("將軍澳", "將軍澳隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.3170, 114.2484), 105),
-    TKO_LAM_TIN("將藍", "將軍澳－藍田隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.3016, 114.2469), 115),
-    ABERDEEN("香港仔", "香港仔隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.2572, 114.1795), 185),
-    TAI_LAM("大欖", "大欖隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.4048, 114.0604), 190);
+    // Exact Google road-graph dual-tube coordinates: viaPoint = SB (or EB), viaPointReverse = NB (or WB)
+    CROSS_HARBOUR("紅隧", "紅磡海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29396, 114.18167), LatLng(22.29406, 114.18158), false, 175),
+    WESTERN_HARBOUR("西隧", "西區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29567, 114.15172), LatLng(22.29686, 114.15264), false, 195),
+    EASTERN_HARBOUR("東隧", "東區海底隧道", TunnelCorridor.HARBOUR, LatLng(22.29615, 114.22487), LatLng(22.29556, 114.22348), false, 190),
+    LION_ROCK("獅隧", "獅子山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.35635, 114.17361), LatLng(22.35637, 114.17293), false, 195),
+    TATES_CAIRN("大老山", "大老山隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.36188, 114.21143), LatLng(22.36184, 114.21103), false, 170),
+    EAGLES_NEST("尖山/青沙", "尖山隧道 (青沙公路)", TunnelCorridor.KOWLOON_NT, LatLng(22.35640, 114.15893), LatLng(22.35640, 114.15893), false, 200),
+    SHING_MUN("城門", "城門隧道", TunnelCorridor.KOWLOON_NT, LatLng(22.37691, 114.15211), LatLng(22.37657, 114.15203), true, 90),
+    TKO_TUNNEL("將軍澳", "將軍澳隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.32040, 114.24807), LatLng(22.32003, 114.24797), true, 105),
+    TKO_LAM_TIN("將藍", "將軍澳－藍田隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.30170, 114.24650), LatLng(22.30163, 114.24625), true, 115),
+    ABERDEEN("香港仔", "香港仔隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.25775, 114.18033), LatLng(22.25744, 114.17992), false, 185),
+    TAI_LAM("大欖", "大欖隧道", TunnelCorridor.EAST_SOUTH, LatLng(22.40419, 114.06008), LatLng(22.40398, 114.05965), false, 190);
 
-    fun directionalHeading(origin: LatLng, destination: LatLng): Int {
-        val travel = GoogleMapsApiClient.bearingDegrees(origin, destination).toDouble()
-        val a = axisHeadingDeg.toDouble()
-        val b = ((axisHeadingDeg + 180) % 360).toDouble()
-        val diffA = kotlin.math.abs(((travel - a + 540.0) % 360.0) - 180.0)
-        val diffB = kotlin.math.abs(((travel - b + 540.0) % 360.0) - 180.0)
-        return if (diffA <= diffB) axisHeadingDeg else (axisHeadingDeg + 180) % 360
+    fun resolveTube(origin: LatLng, destination: LatLng): Pair<LatLng, Int> {
+        val usePrimary = if (isEastWest) origin.longitude <= destination.longitude else origin.latitude >= destination.latitude
+        val pt = if (usePrimary) viaPoint else viaPointReverse
+        val hdg = if (usePrimary) axisHeadingDeg else (axisHeadingDeg + 180) % 360
+        return pt to hdg
     }
 }
 

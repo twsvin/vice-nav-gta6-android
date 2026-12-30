@@ -70,14 +70,14 @@ class GoogleMapsApiClient(private val apiKey: String) {
                     })
                 })
                 if (viaTunnel != null && mode != TravelMode.WALK) {
-                    val tunnelHeading = viaTunnel.directionalHeading(origin, destination)
+                    val (tubePt, tunnelHeading) = viaTunnel.resolveTube(origin, destination)
                     put("intermediates", JSONArray().apply {
                         put(JSONObject().apply {
                             put("via", true)
                             put("location", JSONObject().apply {
                                 put("latLng", JSONObject().apply {
-                                    put("latitude", viaTunnel.viaPoint.latitude)
-                                    put("longitude", viaTunnel.viaPoint.longitude)
+                                    put("latitude", tubePt.latitude)
+                                    put("longitude", tubePt.longitude)
                                 })
                                 put("heading", tunnelHeading)
                             })
