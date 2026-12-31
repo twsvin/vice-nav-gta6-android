@@ -21,6 +21,9 @@ class SettingsRepository(context: Context) {
         val mapStyle = runCatching {
             MapVisualStyle.valueOf(prefs.getString("mapStyle", MapVisualStyle.TACTICAL_2D.name)!!)
         }.getOrDefault(MapVisualStyle.TACTICAL_2D)
+        val mapDayNightMode = runCatching {
+            MapDayNightMode.valueOf(prefs.getString("mapDayNightMode", MapDayNightMode.AUTO.name)!!)
+        }.getOrDefault(MapDayNightMode.AUTO)
 
         return UserSettings(
             voiceEnabled = prefs.getBoolean("voiceEnabled", true),
@@ -41,6 +44,7 @@ class SettingsRepository(context: Context) {
             distanceUnit = distanceUnit,
             nearbyRadiusMeters = prefs.getInt("nearbyRadiusMeters", 1800),
             mapStyle = mapStyle,
+            mapDayNightMode = mapDayNightMode,
             headingUpNavigation = prefs.getBoolean("headingUpNavigation", true),
             pursuitFxEnabled = prefs.getBoolean("pursuitFxEnabled", false)
         )
@@ -66,6 +70,7 @@ class SettingsRepository(context: Context) {
             .putString("distanceUnit", settings.distanceUnit.name)
             .putInt("nearbyRadiusMeters", settings.nearbyRadiusMeters)
             .putString("mapStyle", settings.mapStyle.name)
+            .putString("mapDayNightMode", settings.mapDayNightMode.name)
             .putBoolean("headingUpNavigation", settings.headingUpNavigation)
             .putBoolean("pursuitFxEnabled", settings.pursuitFxEnabled)
             .apply()

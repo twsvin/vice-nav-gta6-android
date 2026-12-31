@@ -529,10 +529,10 @@ private fun SettingToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF0A0C10),
+                checkedThumbColor = if (Gta6Colors.isLightMode) Color.White else Color(0xFF0A0C10),
                 checkedTrackColor = Gta6Colors.VicePink,
                 uncheckedThumbColor = Gta6Colors.TextSecondary,
-                uncheckedTrackColor = Color(0xFF222836)
+                uncheckedTrackColor = Gta6Colors.SwitchUncheckedTrack
             )
         )
     }

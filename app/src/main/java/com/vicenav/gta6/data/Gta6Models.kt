@@ -251,6 +251,18 @@ enum class MapVisualStyle(val label: String) {
     SATELLITE_HYBRID("SATELLITE")
 }
 
+enum class MapDayNightMode(val labelZh: String, val descZh: String) {
+    AUTO("自動", "跟隨系統深淺色"),
+    DAY("日間", "全日淺色日光底圖"),
+    NIGHT("夜間", "全日深色夜間底圖");
+
+    fun resolveIsDay(isSystemInDarkTheme: Boolean): Boolean = when (this) {
+        AUTO -> !isSystemInDarkTheme
+        DAY -> true
+        NIGHT -> false
+    }
+}
+
 enum class VoiceLanguage(val label: String) {
     CANTONESE("廣東話"),
     ENGLISH("ENGLISH"),
@@ -290,6 +302,7 @@ data class UserSettings(
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val nearbyRadiusMeters: Int = 1800,
     val mapStyle: MapVisualStyle = MapVisualStyle.TACTICAL_2D,
+    val mapDayNightMode: MapDayNightMode = MapDayNightMode.AUTO,
     val headingUpNavigation: Boolean = true,
     val pursuitFxEnabled: Boolean = false
 )

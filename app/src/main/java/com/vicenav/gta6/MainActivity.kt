@@ -9,7 +9,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.vicenav.gta6.ui.screen.Gta6MapScreen
 import com.vicenav.gta6.ui.screen.Gta6MapViewModel
 import com.vicenav.gta6.ui.theme.Gta6Theme
@@ -36,7 +41,17 @@ class MainActivity : ComponentActivity() {
         checkAndRequestLocationPermission()
 
         setContent {
-            Gta6Theme {
+            val uiState by mapViewModel.uiState.collectAsState()
+            val systemDark = isSystemInDarkTheme()
+            val isDayMode = uiState.settings.mapDayNightMode.resolveIsDay(systemDark)
+
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = isDayMode
+                controller.isAppearanceLightNavigationBars = isDayMode
+            }
+
+            Gta6Theme(isDayMode = isDayMode) {
                 Gta6MapScreen(viewModel = mapViewModel)
             }
         }

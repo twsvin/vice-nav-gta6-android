@@ -523,25 +523,34 @@ fun Gta6MapScreen(
 
     val tacticalStyle = remember { MapStyleOptions.loadRawResourceStyle(context, R.raw.gta6_map_style_tactical) }
     val duskStyle = remember { MapStyleOptions.loadRawResourceStyle(context, R.raw.gta6_map_style_dusk) }
+    val daylightStyle = remember { MapStyleOptions.loadRawResourceStyle(context, R.raw.gta6_map_style_daylight) }
+    val isDayMode = Gta6Colors.isLightMode
 
-    val mapProperties = remember(settings.mapStyle, settings.showTrafficLayer, settings.show3dBuildings) {
-        when (settings.mapStyle) {
-            MapVisualStyle.TACTICAL_2D -> MapProperties(
-                mapType = MapType.NORMAL,
-                mapStyleOptions = tacticalStyle,
+    val mapProperties = remember(settings.mapStyle, isDayMode, settings.showTrafficLayer, settings.show3dBuildings) {
+        when {
+            settings.mapStyle == MapVisualStyle.SATELLITE_HYBRID -> MapProperties(
+                mapType = MapType.HYBRID,
                 isBuildingEnabled = settings.show3dBuildings,
                 isTrafficEnabled = settings.showTrafficLayer,
                 isMyLocationEnabled = false
             )
-            MapVisualStyle.VICE_DUSK -> MapProperties(
+            isDayMode -> MapProperties(
+                mapType = MapType.NORMAL,
+                mapStyleOptions = daylightStyle,
+                isBuildingEnabled = settings.show3dBuildings,
+                isTrafficEnabled = settings.showTrafficLayer,
+                isMyLocationEnabled = false
+            )
+            settings.mapStyle == MapVisualStyle.VICE_DUSK -> MapProperties(
                 mapType = MapType.NORMAL,
                 mapStyleOptions = duskStyle,
                 isBuildingEnabled = settings.show3dBuildings,
                 isTrafficEnabled = settings.showTrafficLayer,
                 isMyLocationEnabled = false
             )
-            MapVisualStyle.SATELLITE_HYBRID -> MapProperties(
-                mapType = MapType.HYBRID,
+            else -> MapProperties(
+                mapType = MapType.NORMAL,
+                mapStyleOptions = tacticalStyle,
                 isBuildingEnabled = settings.show3dBuildings,
                 isTrafficEnabled = settings.showTrafficLayer,
                 isMyLocationEnabled = false
@@ -777,11 +786,11 @@ fun Gta6MapScreen(
                         endCap = RoundCap(),
                         zIndex = 3f
                     )
-                    // Crisp thin matte-black casing border
+                    // Crisp matte-black casing border (slightly stronger in Day Mode for sharp sunlight contrast!)
                     Polyline(
                         points = activeSegment,
-                        color = Color(0xD90A0C10),
-                        width = 7.2f * mapDensity * routeScale,
+                        color = if (isDayMode) Color(0xF20A0C10) else Color(0xD90A0C10),
+                        width = (if (isDayMode) 8.2f else 7.2f) * mapDensity * routeScale,
                         startCap = RoundCap(),
                         endCap = RoundCap(),
                         zIndex = 3.5f
@@ -814,6 +823,17 @@ fun Gta6MapScreen(
                                     Color(0xFFFF2A42)
                                 } else {
                                     Color(0xFFFFB020)
+                                }
+                                if (isDayMode) {
+                                    // Dark outline casing underneath amber/red traffic segments on light daylight roads
+                                    Polyline(
+                                        points = segPts,
+                                        color = Color(0xE60A0C10),
+                                        width = 8.4f * mapDensity * routeScale,
+                                        startCap = RoundCap(),
+                                        endCap = RoundCap(),
+                                        zIndex = 5.5f
+                                    )
                                 }
                                 Polyline(
                                     points = segPts,
@@ -939,7 +959,7 @@ fun Gta6MapScreen(
                 .fillMaxWidth()
                 .height(110.dp)
                 .align(Alignment.TopCenter)
-                .background(Brush.verticalGradient(listOf(Color(0xA6090B10), Color.Transparent)))
+                .background(Brush.verticalGradient(listOf(Gta6Colors.TopScrimStart, Color.Transparent)))
         )
 
         // Side Screen-Edge Ambient Warning Lights:

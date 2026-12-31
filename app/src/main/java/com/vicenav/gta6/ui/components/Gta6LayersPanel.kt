@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -27,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.vicenav.gta6.data.MapDayNightMode
 import com.vicenav.gta6.data.MapVisualStyle
 import com.vicenav.gta6.data.UserSettings
 import com.vicenav.gta6.ui.icons.Gta6CloseGlyph
@@ -59,6 +62,7 @@ fun Gta6LayersPanel(
                 .background(Gta6Colors.HudBgDeep)
                 .border(1.2.dp, Gta6Colors.VicePink.copy(alpha = 0.78f), RoundedCornerShape(18.dp))
                 .clickable(enabled = false) {}
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -88,6 +92,55 @@ fun Gta6LayersPanel(
                     contentAlignment = Alignment.Center
                 ) {
                     Gta6CloseGlyph(tint = Gta6Colors.TextPrimary, size = 13.dp)
+                }
+            }
+
+            // Day / Night / Auto Map Mode Selector (persisted, instant switch without resetting camera or route!)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "地圖模式（日間 / 夜間）",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black),
+                        color = Gta6Colors.TextPrimary
+                    )
+                    Text(
+                        text = when (settings.mapDayNightMode) {
+                            MapDayNightMode.AUTO -> if (Gta6Colors.isLightMode) "跟隨系統：目前日間" else "跟隨系統：目前夜間"
+                            MapDayNightMode.DAY -> "鎖定日間淺色"
+                            MapDayNightMode.NIGHT -> "鎖定夜間深色"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Gta6Colors.VicePinkBright
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    MapDayNightMode.values().forEach { mode ->
+                        val selected = settings.mapDayNightMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (selected) Gta6Colors.VicePink.copy(alpha = 0.22f) else Gta6Colors.HudBgElevated)
+                                .border(
+                                    1.dp,
+                                    if (selected) Gta6Colors.VicePink else Gta6Colors.HudBorder,
+                                    RoundedCornerShape(9.dp)
+                                )
+                                .clickable { onUpdateSettings(settings.copy(mapDayNightMode = mode)) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = mode.labelZh,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black),
+                                color = if (selected) Gta6Colors.VicePinkBright else Gta6Colors.TextPrimary
+                            )
+                        }
+                    }
                 }
             }
 
@@ -194,10 +247,10 @@ private fun LayerSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF0A0C10),
+                checkedThumbColor = if (Gta6Colors.isLightMode) Color.White else Color(0xFF0A0C10),
                 checkedTrackColor = Gta6Colors.VicePink,
                 uncheckedThumbColor = Gta6Colors.TextSecondary,
-                uncheckedTrackColor = Color(0xFF222836)
+                uncheckedTrackColor = Gta6Colors.SwitchUncheckedTrack
             )
         )
     }

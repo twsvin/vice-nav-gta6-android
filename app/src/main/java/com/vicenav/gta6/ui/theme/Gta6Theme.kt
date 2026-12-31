@@ -3,57 +3,109 @@ package com.vicenav.gta6.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+/**
+ * Dynamic GTA 6 / Vice City color palette.
+ * - Night Mode (isLightMode == false): 100% unchanged original Vice Night hex values.
+ * - Day Mode (isLightMode == true): High-contrast sunlit frosted light HUD with deep ink text & Vice Pink accent.
+ */
 object Gta6Colors {
-    // Signature GTA 6 / Vice City Neon Accents
-    val VicePink = Color(0xFFFF3B9A)
-    val VicePinkBright = Color(0xFFFF5CB0)
-    val VicePinkGlow = Color(0x66FF2E93)
-    val VicePurple = Color(0xFFA855F7)
-    val VicePurpleZone = Color(0x30A855F7)
-    val DiscoveryOrange = Color(0xFFFF7A1A)
+    var isLightMode by mutableStateOf(false)
+        internal set
 
-    // Frosted Matte-Grey Glass HUD Surfaces (GTA 6 iFruit / Radar Panel)
-    val HudBgDeep = Color(0xEB101319)
-    val HudBgGlass = Color(0xD9171B24)
-    val HudBgElevated = Color(0xE81F2532)
-    val HudBorder = Color(0xFF313847)
-    val HudBorderActive = Color(0xFFFF3B9A)
-    val HudDivider = Color(0x33FFFFFF)
+    // Signature GTA 6 / Vice City Neon Accents
+    val VicePink: Color
+        get() = if (isLightMode) Color(0xFFFF2E93) else Color(0xFFFF3B9A)
+    val VicePinkBright: Color
+        get() = if (isLightMode) Color(0xFFD81B78) else Color(0xFFFF5CB0)
+    val VicePinkGlow: Color
+        get() = if (isLightMode) Color(0x55FF2E93) else Color(0x66FF2E93)
+    val VicePurple: Color
+        get() = if (isLightMode) Color(0xFF7E22CE) else Color(0xFFA855F7)
+    val VicePurpleZone: Color
+        get() = if (isLightMode) Color(0x287E22CE) else Color(0x30A855F7)
+    val DiscoveryOrange: Color
+        get() = if (isLightMode) Color(0xFFEA580C) else Color(0xFFFF7A1A)
+
+    // Frosted Glass HUD Surfaces (Night: matte-dark glass / Day: sunlit crisp pearl-white glass)
+    val HudBgDeep: Color
+        get() = if (isLightMode) Color(0xF5F8FAFD) else Color(0xEB101319)
+    val HudBgGlass: Color
+        get() = if (isLightMode) Color(0xEFF4F7FB) else Color(0xD9171B24)
+    val HudBgElevated: Color
+        get() = if (isLightMode) Color(0xF2E6ECF5) else Color(0xE81F2532)
+    val HudBorder: Color
+        get() = if (isLightMode) Color(0xFFBDC8DA) else Color(0xFF313847)
+    val HudBorderActive: Color
+        get() = VicePink
+    val HudDivider: Color
+        get() = if (isLightMode) Color(0x260F172A) else Color(0x33FFFFFF)
+    val SwitchUncheckedTrack: Color
+        get() = if (isLightMode) Color(0xFFCBD5E1) else Color(0xFF222836)
+    val TopScrimStart: Color
+        get() = if (isLightMode) Color(0x88F4F7FB) else Color(0xA6090B10)
 
     // Typography Colors
-    val TextPrimary = Color(0xFFF3F6FA)
-    val TextSecondary = Color(0xFF9AA4B5)
-    val TextMuted = Color(0xFF687285)
+    val TextPrimary: Color
+        get() = if (isLightMode) Color(0xFF0F172A) else Color(0xFFF3F6FA)
+    val TextSecondary: Color
+        get() = if (isLightMode) Color(0xFF475569) else Color(0xFF9AA4B5)
+    val TextMuted: Color
+        get() = if (isLightMode) Color(0xFF64748B) else Color(0xFF687285)
 
     // Classic GTA Telemetry / Vital / Pursuit Colors
-    val HealthGreen = Color(0xFF4ADE80)
-    val ArmorCyan = Color(0xFF38BDF8)
-    val SpecialGold = Color(0xFFFACC15)
-    val PursuitRed = Color(0xFFEF4444)
-    val PursuitBlue = Color(0xFF3B82F6)
-    val SafeGreen = Color(0xFF34D399)
+    val HealthGreen: Color
+        get() = if (isLightMode) Color(0xFF15803D) else Color(0xFF4ADE80)
+    val ArmorCyan: Color
+        get() = if (isLightMode) Color(0xFF0369A1) else Color(0xFF38BDF8)
+    val SpecialGold: Color
+        get() = if (isLightMode) Color(0xFFB45309) else Color(0xFFFACC15)
+    val PursuitRed: Color
+        get() = if (isLightMode) Color(0xFFDC2626) else Color(0xFFEF4444)
+    val PursuitBlue: Color
+        get() = if (isLightMode) Color(0xFF2563EB) else Color(0xFF3B82F6)
+    val SafeGreen: Color
+        get() = if (isLightMode) Color(0xFF059669) else Color(0xFF34D399)
 }
 
 private val Gta6DarkColorScheme = darkColorScheme(
-    primary = Gta6Colors.VicePink,
+    primary = Color(0xFFFF3B9A),
     onPrimary = Color(0xFF0A0C10),
-    secondary = Gta6Colors.VicePurple,
+    secondary = Color(0xFFA855F7),
     onSecondary = Color.White,
-    tertiary = Gta6Colors.DiscoveryOrange,
+    tertiary = Color(0xFFFF7A1A),
     background = Color(0xFF101319),
-    onBackground = Gta6Colors.TextPrimary,
+    onBackground = Color(0xFFF3F6FA),
     surface = Color(0xFF171B24),
-    onSurface = Gta6Colors.TextPrimary,
+    onSurface = Color(0xFFF3F6FA),
     surfaceVariant = Color(0xFF222836),
-    onSurfaceVariant = Gta6Colors.TextSecondary,
-    outline = Gta6Colors.HudBorder
+    onSurfaceVariant = Color(0xFF9AA4B5),
+    outline = Color(0xFF313847)
+)
+
+private val Gta6LightColorScheme = lightColorScheme(
+    primary = Color(0xFFFF2E93),
+    onPrimary = Color.White,
+    secondary = Color(0xFF7E22CE),
+    onSecondary = Color.White,
+    tertiary = Color(0xFFEA580C),
+    background = Color(0xFFF4F6FA),
+    onBackground = Color(0xFF0F172A),
+    surface = Color(0xFFF8FAFD),
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFE6ECF5),
+    onSurfaceVariant = Color(0xFF475569),
+    outline = Color(0xFFBDC8DA)
 )
 
 val Gta6Typography = Typography(
@@ -102,9 +154,13 @@ val Gta6Typography = Typography(
 )
 
 @Composable
-fun Gta6Theme(content: @Composable () -> Unit) {
+fun Gta6Theme(
+    isDayMode: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    Gta6Colors.isLightMode = isDayMode
     MaterialTheme(
-        colorScheme = Gta6DarkColorScheme,
+        colorScheme = if (isDayMode) Gta6LightColorScheme else Gta6DarkColorScheme,
         typography = Gta6Typography,
         content = content
     )

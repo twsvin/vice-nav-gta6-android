@@ -125,8 +125,8 @@ fun Gta6CompassBar(
 
                         drawLine(
                             color = when {
-                                norm == 0 -> Color(0xFFFF3B9A)
-                                isCardinal -> Color.White
+                                norm == 0 -> Gta6Colors.VicePink
+                                isCardinal -> Gta6Colors.TextPrimary
                                 isIntercardinal -> Gta6Colors.TextSecondary
                                 else -> Gta6Colors.TextMuted
                             },
@@ -148,10 +148,11 @@ fun Gta6CompassBar(
                         }
                         if (label != null) {
                             drawIntoCanvas { canvas ->
+                                val isDay = Gta6Colors.isLightMode
                                 labelPaint.color = when (norm) {
-                                    0 -> android.graphics.Color.parseColor("#FF3B9A")
-                                    90, 180, 270 -> android.graphics.Color.WHITE
-                                    else -> android.graphics.Color.parseColor("#9AA4B5")
+                                    0 -> android.graphics.Color.parseColor("#FF2E93")
+                                    90, 180, 270 -> if (isDay) android.graphics.Color.parseColor("#0F172A") else android.graphics.Color.WHITE
+                                    else -> if (isDay) android.graphics.Color.parseColor("#475569") else android.graphics.Color.parseColor("#9AA4B5")
                                 }
                                 labelPaint.textSize = if (isCardinal) 28f else 22f
                                 canvas.nativeCanvas.drawText(label, x, h - 18f, labelPaint)
@@ -166,7 +167,7 @@ fun Gta6CompassBar(
                         lineTo(cx - 6f, 8f)
                         close()
                     }
-                    drawPath(caret, color = Color.White)
+                    drawPath(caret, color = Gta6Colors.TextPrimary)
 
                     // Active waypoint neon-pink diamond on sliding compass
                     if (waypointBearing != null) {
